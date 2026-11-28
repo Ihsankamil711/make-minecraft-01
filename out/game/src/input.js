@@ -1,7 +1,7 @@
 // Keyboard, mouse and pointer lock, gathered into one small adapter the frame loop polls. Held keys
 // feed movement; pointer motion feeds the look only while the canvas holds the lock; clicks mine and
-// build; digits 1 to 5 choose a hotbar slot. One-shot presses are queued as bit flags, so a key pressed
-// between frames is always seen exactly once.
+// build; digits 1 to 5 choose a hotbar slot. One-shot presses become bit flags, so a key pressed
+// between two frames is always seen exactly once.
 import { LOOK_SENSITIVITY } from './config.js';
 
 export const ACTION_CONFIRM = 1;
@@ -35,10 +35,11 @@ export function createInput(canvas) {
     if (SWALLOWED.has(event.code)) event.preventDefault();
     held.add(event.code);
     if (event.repeat) return;
-    if (event.code === 'Enter' || event.code === 'Space') queued |= ACTION_CONFIRM;
-    if (event.code === 'Escape' || event.code === 'KeyP') queued |= ACTION_PAUSE;
-    if (event.code === 'KeyR') queued |= ACTION_RESTART;
-    if (/^Digit[1-5]$/.test(event.code)) chosenSlot = Number(event.code.slice(5)) - 1;
+    const { code } = event;
+    if (code === 'Enter' || code === 'Space') queued |= ACTION_CONFIRM;
+    if (code === 'Escape' || code === 'KeyP') queued |= ACTION_PAUSE;
+    if (code === 'KeyR') queued |= ACTION_RESTART;
+    if (/^Digit[1-5]$/.test(code)) chosenSlot = Number(code.slice(5)) - 1;
   }
 
   window.addEventListener('keydown', onKeyDown);

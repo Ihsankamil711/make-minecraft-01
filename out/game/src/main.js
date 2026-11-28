@@ -10,6 +10,13 @@ import { createRenderer } from './render.js';
 import { stageShot } from './shots.js';
 import { QUARRY, STEP } from './config.js';
 
+/** How long a single painted frame may contribute to the simulation, so a stall cannot spiral. */
+const MAX_FRAME = 0.25;
+/** How far behind real time the fixed-step loop may fall before it starts shedding steps. */
+const MAX_BACKLOG = 0.2;
+/** Frames the staged screenshot scene paints before it calls itself ready. */
+const SHOT_FRAMES = 4;
+
 const params = new URLSearchParams(window.location.search);
 const shotName = params.get('shot');
 const requestedSeed = Number.parseInt(params.get('seed') ?? '', 10);
@@ -122,6 +129,19 @@ function wireDom() {
   });
 }
 
+/** Apply the one-shot key presses the input adapter queued for this frame. */
+function applyActions(actions) {
+  if (actions & ACTION_CONFIRM) {
+    if (game.run.mode === MODE.TITLE || game.run.mode === MODE.WON || game.run.mode === MODE.LOST) beginNewRun();
+    else if (game.run.mode === MODE.PAUSED) resumeRun();
+  }
+  if (actions & ACTION_PAUSE) {
+    if (game.run.mode === MODE.PLAY) pauseRun();
+    else if (game.run.mode === MODE.PAUSED) resumeRun();
+  }
+  if (actions & ACTION_RESTART && game.run.mode !== MODE.TITLE) restartRun();
+}
+
 function runGame() {
   wireDom();
 
@@ -130,7 +150,7 @@ function runGame() {
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min((now - previous) / 1000, 0.25);
+    const dt = Math.min((now - previous) / 1000, MAX_FRAME);
     previous = now;
 
     const actions = input.takeActions();
@@ -141,18 +161,10 @@ function runGame() {
       game.look.pitch = clamp(game.look.pitch + pointer.pitch, -1.5, 1.5);
     }
 
-    if (actions & ACTION_CONFIRM) {
-      if (game.run.mode === MODE.TITLE || game.run.mode === MODE.WON || game.run.mode === MODE.LOST) beginNewRun();
-      else if (game.run.mode === MODE.PAUSED) resumeRun();
-    }
-    if (actions & ACTION_PAUSE) {
-      if (game.run.mode === MODE.PLAY) pauseRun();
-      else if (game.run.mode === MODE.PAUSED) resumeRun();
-    }
-    if (actions & ACTION_RESTART && game.run.mode !== MODE.TITLE) restartRun();
+    applyActions(actions);
 
     if (game.run.mode === MODE.PLAY) {
-      pendingTime = Math.min(pendingTime + dt, 0.2);
+      pendingTime = Math.min(pendingTime + dt, MAX_BACKLOG);
       const clicks = input.takeClicks();
       const slot = input.takeSlot();
       let firstStep = true;
@@ -194,7 +206,7 @@ function stageAndPaint(name) {
     renderer.render(game, view);
     hud.update(game);
     painted += 1;
-    if (painted < 4) requestAnimationFrame(paint);
+    if (painted < SHOT_FRAMES) requestAnimationFrame(paint);
     else window.__shotReady = true;
   }
   requestAnimationFrame(paint);

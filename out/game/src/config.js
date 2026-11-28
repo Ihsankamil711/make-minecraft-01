@@ -1,7 +1,54 @@
-// Every fixed number and every block kind in FALLUP, kept in one file so a run can be reasoned about
-// without reading the systems that use it. Lengths are in blocks, time is in seconds and +Y is up.
-// Gravity is not a constant here: the miner carries it as a sign, -1 pulling down and +1 pulling up,
-// and that one bent rule is what the rest of the game is built around.
+// FALLUP's fixed numbers and block kinds. Nothing here computes anything: a run can be reasoned
+// about by reading this one file, and the systems that act on these numbers live elsewhere.
+// Lengths are in blocks, time in seconds, +Y is up, and gravity is a sign the miner carries (-1
+// pulls down, +1 pulls up) rather than a constant, which is the bent rule the game is built on.
+
+/** Block ids, in the order the BLOCKS table below lists them: generation, mining and the hotbar
+ *  all speak in these numbers, and a cell holds nothing but one of them. */
+export const AIR = 0;
+export const LOAM = 1;
+export const PEAT = 2;
+export const SHALE = 3;
+export const CHALK = 4;
+export const SUNSHARD = 5;
+export const MIRROR = 6;
+export const EMBER = 7;
+export const ANCHOR = 8;
+export const SKYLOAM = 9;
+export const CLOUDSTONE = 10;
+
+/**
+ * One row per block id, in id order. Fields:
+ *   name       what the HUD and messages call it;
+ *   solid      the body collides with it;
+ *   breakable  the aim ray may mine it;
+ *   hazard     touching it ends the run (Emberflow, the quarry's molten crater);
+ *   render     false only for air, which is drawn as nothing at all;
+ *   yield      the carried block a mined cell becomes, when it differs from itself;
+ *   colors     [top, side, bottom] as sRGB hex, the palette the mesher tints faces with;
+ *   glow       drawn nearly unlit so it reads as a light source.
+ * The palette is deliberately low-saturation stone with two loud exceptions: gold Sunshards and
+ * violet Mirrorstrata, the blocks that carry the goal and the twist.
+ */
+export const BLOCKS = [
+  { name: 'Air', solid: false, breakable: false, render: false },
+  { name: 'Loam', solid: true, breakable: true, yield: LOAM, colors: [0x7cbb4f, 0x6d4a2f, 0x573b27] },
+  { name: 'Peat', solid: true, breakable: true, yield: PEAT, colors: [0x8a6240, 0x7c5639, 0x68482f] },
+  { name: 'Shale', solid: true, breakable: true, yield: SHALE, colors: [0x63728a, 0x55637a, 0x465266] },
+  { name: 'Chalk', solid: true, breakable: true, yield: CHALK, colors: [0xe2dbc2, 0xd7d0b6, 0xbfb89f] },
+  { name: 'Sunshard', solid: true, breakable: true, colors: [0xffd968, 0xffc846, 0xf0ae2e], glow: true },
+  { name: 'Mirrorstrata', solid: true, breakable: true, colors: [0xc88bff, 0xa765e8, 0x7f46c4], glow: true },
+  { name: 'Emberflow', solid: false, breakable: false, hazard: true, render: true, colors: [0xffb03a, 0xff7a2a, 0xd94a18], glow: true },
+  { name: 'Anchorstone', solid: true, breakable: false, colors: [0x332c40, 0x282230, 0x1d1924] },
+  { name: 'Sky Loam', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0x86e6cf, 0x4c6c86, 0x74dcc6] },
+  { name: 'Cloudstone', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0xb8c6e4, 0xa6b6d8, 0x8e9dbe] },
+];
+
+/** The five blocks that go back into the world, in hotbar order (keys 1 to 5). */
+export const HOTBAR = [LOAM, PEAT, SHALE, CHALK, CLOUDSTONE];
+
+/** The satchel every run starts with, so a builder can work before mining anything. */
+export const START_CARRIED = { [LOAM]: 24, [PEAT]: 14, [SHALE]: 10, [CHALK]: 6, [CLOUDSTONE]: 8 };
 
 /** The simulation advances in fixed steps of this length, however fast the display paints. */
 export const STEP = 1 / 60;
@@ -40,49 +87,3 @@ export const LOOK_SENSITIVITY = 0.0022;
 
 /** The best clock a browser has kept, under this local-storage key. */
 export const BEST_KEY = 'fallup-best-time';
-
-/** Block ids. Generation, mining and the hotbar all speak in these. */
-export const AIR = 0;
-export const LOAM = 1;
-export const PEAT = 2;
-export const SHALE = 3;
-export const CHALK = 4;
-export const SUNSHARD = 5;
-export const MIRROR = 6;
-export const EMBER = 7;
-export const ANCHOR = 8;
-export const SKYLOAM = 9;
-export const CLOUDSTONE = 10;
-
-/**
- * The block table, one row per id, in id order. Fields:
- *   name       what the HUD and messages call it;
- *   solid      the body collides with it;
- *   breakable  the aim ray may mine it;
- *   hazard     touching it ends the run (Emberflow, the quarry's molten crater);
- *   render     false only for air, which is drawn as nothing at all;
- *   yield      the carried block a mined cell becomes, when it differs from itself;
- *   colors     [top, side, bottom] as sRGB hex, the palette the mesher tints faces with;
- *   glow       drawn nearly unlit so it reads as a light source.
- * The palette is deliberately low-saturation stone with two loud exceptions: gold Sunshards and
- * violet Mirrorstrata, the blocks that carry the goal and the twist.
- */
-export const BLOCKS = [
-  { name: 'Air', solid: false, breakable: false, render: false },
-  { name: 'Loam', solid: true, breakable: true, yield: LOAM, colors: [0x7cbb4f, 0x6d4a2f, 0x573b27] },
-  { name: 'Peat', solid: true, breakable: true, yield: PEAT, colors: [0x8a6240, 0x7c5639, 0x68482f] },
-  { name: 'Shale', solid: true, breakable: true, yield: SHALE, colors: [0x63728a, 0x55637a, 0x465266] },
-  { name: 'Chalk', solid: true, breakable: true, yield: CHALK, colors: [0xe2dbc2, 0xd7d0b6, 0xbfb89f] },
-  { name: 'Sunshard', solid: true, breakable: true, colors: [0xffd968, 0xffc846, 0xf0ae2e], glow: true },
-  { name: 'Mirrorstrata', solid: true, breakable: true, colors: [0xc88bff, 0xa765e8, 0x7f46c4], glow: true },
-  { name: 'Emberflow', solid: false, breakable: false, hazard: true, render: true, colors: [0xffb03a, 0xff7a2a, 0xd94a18], glow: true },
-  { name: 'Anchorstone', solid: true, breakable: false, colors: [0x332c40, 0x282230, 0x1d1924] },
-  { name: 'Sky Loam', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0x86e6cf, 0x4c6c86, 0x74dcc6] },
-  { name: 'Cloudstone', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0xb8c6e4, 0xa6b6d8, 0x8e9dbe] },
-];
-
-/** The five blocks that go back into the world, in hotbar order (keys 1 to 5). */
-export const HOTBAR = [LOAM, PEAT, SHALE, CHALK, CLOUDSTONE];
-
-/** The satchel every run starts with, so a builder can work before mining anything. */
-export const START_CARRIED = { [LOAM]: 24, [PEAT]: 14, [SHALE]: 10, [CHALK]: 6, [CLOUDSTONE]: 8 };

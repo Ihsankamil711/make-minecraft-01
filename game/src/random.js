@@ -1,6 +1,6 @@
-// Deterministic randomness for world generation. A mulberry32 stream drives every scattered feature,
-// and a value-noise lattice built from the same stream shapes the islands' shorelines and strata.
-// Same seed in, same quarry out: play-testing and the screenshot scenes depend on that promise.
+// Deterministic randomness, so a seed always builds the same quarry. A mulberry32 stream drives every
+// scattered feature and also fills the value-noise lattice the islands' shorelines and strata are
+// shaped from; play-testing and the screenshot scenes rely on the promise that seed in equals world out.
 
 /** A mulberry32 generator: fast, tiny and stable, which is all world building asks for. */
 export function createRandom(seed) {
@@ -14,17 +14,17 @@ export function createRandom(seed) {
 }
 
 /**
- * Bilinear value noise over the x/z plane, 32 lattice cells on a side and wrapping at the edges.
- * The five-argument-free interface is deliberate: callers ask `noise(x, z)` and get a smooth 0..1
- * value, never the lattice underneath, so the terrain code stays readable.
+ * Bilinear value noise over the x/z plane, 32 lattice cells on a side and wrapping at the edges. The
+ * caller only ever sees a smooth 0..1 value from `noise(x, z)`, never the lattice underneath, so the
+ * terrain code stays readable and the wrapping hides where the pattern repeats.
  */
 export function createNoise(random) {
-  const lattice = 32;
-  const corners = new Float32Array(lattice * lattice);
+  const LATTICE = 32;
+  const corners = new Float32Array(LATTICE * LATTICE);
   for (let cell = 0; cell < corners.length; cell += 1) corners[cell] = random();
 
-  const wrap = (n) => ((n % lattice) + lattice) % lattice;
-  const at = (col, row) => corners[wrap(row) * lattice + wrap(col)];
+  const wrap = (n) => ((n % LATTICE) + LATTICE) % LATTICE;
+  const corner = (col, row) => corners[wrap(row) * LATTICE + wrap(col)];
   const ease = (t) => t * t * (3 - 2 * t);
 
   return function noise(x, z) {
@@ -32,12 +32,12 @@ export function createNoise(random) {
     const row = Math.floor(z);
     const fx = ease(x - col);
     const fz = ease(z - row);
-    const nearLeft = at(col, row);
-    const nearRight = at(col + 1, row);
-    const farLeft = at(col, row + 1);
-    const farRight = at(col + 1, row + 1);
-    const near = nearLeft + (nearRight - nearLeft) * fx;
-    const far = farLeft + (farRight - farLeft) * fx;
+    const leftNear = corner(col, row);
+    const rightNear = corner(col + 1, row);
+    const leftFar = corner(col, row + 1);
+    const rightFar = corner(col + 1, row + 1);
+    const near = leftNear + (rightNear - leftNear) * fx;
+    const far = leftFar + (rightFar - leftFar) * fx;
     return near + (far - near) * fz;
   };
 }

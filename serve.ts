@@ -37,7 +37,16 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-createServer((request, response) => {
+/** Resolve a request path to a file under game/, or to null when it escapes the directory. */
+function resolveInside(urlPathname: string): string | null {
+  let pathname = urlPathname;
+  if (pathname.endsWith('/')) pathname += 'index.html';
+  const file = resolve(join(root, normalize(pathname)));
+  if (file !== root && !file.startsWith(root + sep)) return null;
+  return file;
+}
+
+const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
   let pathname: string;
   try {
@@ -46,12 +55,13 @@ createServer((request, response) => {
     response.writeHead(400).end('bad request');
     return;
   }
-  if (pathname.endsWith('/')) pathname += 'index.html';
-  const file = resolve(join(root, normalize(pathname)));
-  if (file !== root && !file.startsWith(root + sep)) {
+
+  const file = resolveInside(pathname);
+  if (file === null) {
     response.writeHead(403).end('forbidden');
     return;
   }
+
   let size: number;
   try {
     const stats = statSync(file);
@@ -61,12 +71,15 @@ createServer((request, response) => {
     response.writeHead(404).end('not found');
     return;
   }
+
   response.writeHead(200, {
     'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
     'content-length': size,
     'cache-control': 'no-store',
   });
   createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => {
+});
+
+server.listen(port, '127.0.0.1', () => {
   console.log(`game/ is on http://localhost:${port}`);
 });

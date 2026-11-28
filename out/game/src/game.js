@@ -11,13 +11,14 @@ import { createWorld } from './world.js';
 
 export const MODE = { TITLE: 'title', PLAY: 'play', PAUSED: 'paused', WON: 'won', LOST: 'lost' };
 
-const BEST_FALLBACK = 0;
+/** A best time of zero means "none yet", so the clock starts from nothing. */
+const NO_BEST = 0;
 
 function readBest() {
   try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || BEST_FALLBACK;
+    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || NO_BEST;
   } catch {
-    return BEST_FALLBACK;
+    return NO_BEST;
   }
 }
 
@@ -64,7 +65,7 @@ export function createGame(seed) {
     run.messageTimer = seconds;
   }
 
-  /** Reset everything a run keeps, leaving the world alone. */
+  /** Take the card back to the moment a run begins, whatever ended the last one. */
   function resetRun() {
     run.time = 0;
     run.shards = 0;
@@ -123,7 +124,7 @@ export function createGame(seed) {
     if (run.mode !== MODE.PLAY) return;
     run.mode = MODE.WON;
     const seconds = Math.max(1, Math.floor(run.time));
-    if (run.best === 0 || seconds < run.best) {
+    if (run.best === NO_BEST || seconds < run.best) {
       run.best = seconds;
       writeBest(seconds);
     }
@@ -154,8 +155,12 @@ export function createGame(seed) {
     if (aim.block === SUNSHARD) {
       run.shards += 1;
       emit('shard');
-      say(run.shards === run.total ? 'The last Sunshard answers.' : `Sunshard ${run.shards} of ${run.total}`);
-      if (run.shards >= run.total) win();
+      if (run.shards >= run.total) {
+        say('The last Sunshard answers.');
+        win();
+      } else {
+        say(`Sunshard ${run.shards} of ${run.total}`);
+      }
       return;
     }
 
@@ -177,6 +182,13 @@ export function createGame(seed) {
     emit('dig', { kind: soft ? 'loam' : 'stone' });
   }
 
+  /** Would a block at this cell be inside the miner's own box? */
+  function throughBody(box, x, y, z) {
+    return x + 1 > box.minX && x < box.maxX
+      && y + 1 > box.minY && y < box.maxY
+      && z + 1 > box.minZ && z < box.maxZ;
+  }
+
   /** Put the selected hotbar block against the aimed face, if it fits and is not inside the body. */
   function build() {
     const aim = run.aim;
@@ -193,11 +205,7 @@ export function createGame(seed) {
     const z = aim.z + aim.normal[2];
     if (!world.inBounds(x, y, z) || world.get(x, y, z) !== AIR) return;
 
-    const body = player.box();
-    const throughSelf = x + 1 > body.minX && x < body.maxX
-      && y + 1 > body.minY && y < body.maxY
-      && z + 1 > body.minZ && z < body.maxZ;
-    if (throughSelf) {
+    if (throughBody(player.box(), x, y, z)) {
       say('Not through your own boots.');
       return;
     }
@@ -206,6 +214,24 @@ export function createGame(seed) {
     run.carried[id] -= 1;
     run.placed += 1;
     emit('place');
+  }
+
+  /** The three ways a step can end a run, checked in the order the player would notice them. */
+  function checkFatal() {
+    const body = player.box();
+    if (world.hazardInBox(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ)) {
+      lose('The Emberflow took you.');
+      return true;
+    }
+    if (player.body.y < 2) {
+      lose('You fell into the void.');
+      return true;
+    }
+    if (player.body.y > WORLD.height - 2) {
+      lose('The sky swallowed you.');
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -225,19 +251,7 @@ export function createGame(seed) {
     if (controls.clicks && controls.clicks.dig) mine();
     if (controls.clicks && controls.clicks.place) build();
 
-    const body = player.box();
-    if (world.hazardInBox(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ)) {
-      lose('The Emberflow took you.');
-      return;
-    }
-    if (player.body.y < 2) {
-      lose('You fell into the void.');
-      return;
-    }
-    if (player.body.y > WORLD.height - 2) {
-      lose('The sky swallowed you.');
-      return;
-    }
+    if (checkFatal()) return;
 
     if (run.messageTimer > 0) {
       run.messageTimer -= dt;

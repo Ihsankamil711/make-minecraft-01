@@ -15,6 +15,8 @@ const chunkKey = (cx, cy, cz) => `${cx},${cy},${cz}`;
 const STAR_COUNT = 520;
 const FOG = { color: 0x17263a, near: 70, far: 165 };
 const AIM_COLOR = 0xfff2b0;
+const EYE_FOV = 72;
+const ORBIT_FOV = 58;
 
 /** A soft round sprite drawn once on a 2D canvas: a glow with no image file and no request. */
 function makeGlowTexture() {
@@ -63,7 +65,7 @@ export function createRenderer(canvas) {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(FOG.color, FOG.near, FOG.far);
-  const camera = new THREE.PerspectiveCamera(72, 1280 / 720, 0.08, 700);
+  const camera = new THREE.PerspectiveCamera(EYE_FOV, 1280 / 720, 0.08, 700);
   camera.rotation.order = 'YXZ';
 
   const voxelMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true });
@@ -82,6 +84,7 @@ export function createRenderer(canvas) {
   aimBox.visible = false;
   scene.add(aimBox);
 
+  /** Throw a chunk's mesh away, geometry and all. */
   function dropChunk(key) {
     const mesh = chunks.get(key);
     if (!mesh) return;
@@ -90,6 +93,7 @@ export function createRenderer(canvas) {
     chunks.delete(key);
   }
 
+  /** Rebuild one chunk's geometry, or drop the mesh when the chunk went empty. */
   function refreshChunk(world, cx, cy, cz) {
     const key = chunkKey(cx, cy, cz);
     const geometry = buildChunkGeometry(world, cx, cy, cz);
@@ -128,7 +132,10 @@ export function createRenderer(canvas) {
     glows.delete(key);
   }
 
-  /** One breathing sprite over every Sunshard still in the world, and one steady one over the crater. */
+  /**
+   * One breathing sprite over every Sunshard still in the world, and one steady one over the crater.
+   * Mining a shard takes its sprite with it, so the goal is visible before the HUD says a word.
+   */
   function syncGlow(world) {
     for (const [key, sprite] of [...glows]) {
       if (sprite.userData.kind === 'ember') continue;
@@ -179,27 +186,32 @@ export function createRenderer(canvas) {
     camera.updateProjectionMatrix();
   }
 
-  function render(game, view) {
-    const { run } = game;
+  /** Point the camera down the miner's eye, or along the title screen's slow orbit. */
+  function placeCamera(game, view) {
     if (view && view.orbit) {
       const [ex, ey, ez] = view.orbit.eye;
       const [tx, ty, tz] = view.orbit.target;
-      camera.fov = 58;
+      camera.fov = ORBIT_FOV;
       camera.position.set(ex, ey, ez);
       camera.lookAt(tx, ty, tz);
     } else {
       const eye = game.player.eye();
-      camera.fov = 72;
+      camera.fov = EYE_FOV;
       camera.position.set(eye.x, eye.y, eye.z);
       camera.rotation.set(game.look.pitch, game.look.yaw, 0, 'YXZ');
     }
     camera.updateProjectionMatrix();
+  }
+
+  function render(game, view) {
+    const { run } = game;
+    placeCamera(game, view);
 
     aimBox.visible = run.mode === 'play' && Boolean(run.aim);
     if (run.aim) aimBox.position.set(run.aim.x + 0.5, run.aim.y + 0.5, run.aim.z + 0.5);
 
     const seconds = performance.now() / 1000;
-    for (const [key, sprite] of glows) {
+    for (const sprite of glows.values()) {
       if (sprite.userData.kind === 'ember') continue;
       sprite.material.opacity = 0.42 + Math.sin(seconds * 2.4 + sprite.position.x) * 0.12;
     }

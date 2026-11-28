@@ -1,7 +1,7 @@
 // Voxel meshing: each 16-cube chunk becomes one merged geometry holding only the faces a player can
-// actually see. Every face takes its block's top, side or bottom colour, is darkened by which way it
-// points and brightened or dimmed per block, so an unlit palette still reads as solid ground.
-// Emberflow is meshed like a liquid: only the faces it shows to open air survive.
+// actually see. Every face takes its block's top, side or bottom colour, is shaded by which way it
+// points and wobbled per block, so an unlit palette still reads as solid ground. Emberflow is meshed
+// like a liquid: only the faces it shows to open air survive.
 import * as THREE from '../vendor/three.module.min.js';
 import { AIR, BLOCKS, EMBER, WORLD } from './config.js';
 
@@ -10,7 +10,8 @@ const CHUNK = WORLD.chunk;
 /**
  * The six cube faces. `normal` is the neighbour offset, `quad` the four corners counter-clockwise as
  * seen from outside, `light` how much of the sky that direction keeps, and `swatch` which of a
- * block's three colours the face uses (0 top, 1 side, 2 bottom).
+ * block's three colours the face uses (0 top, 1 side, 2 bottom). The order matters: the grain hash
+ * and the triangle order both follow this list.
  */
 const CUBE_FACES = [
   { normal: [1, 0, 0], light: 0.88, swatch: 1, quad: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]] },
@@ -32,13 +33,24 @@ function grain(x, y, z, faceIndex) {
 }
 
 /**
+ * Does the block next door hide this face? Solid neighbours do; Emberflow shows itself against open
+ * air only, so it is drawn as a liquid surface rather than a filled cube.
+ */
+function hidesFace(neighbourId, liquid) {
+  const neighbour = BLOCKS[neighbourId];
+  return liquid
+    ? neighbour.render === true
+    : neighbour.solid === true || neighbourId === EMBER;
+}
+
+/**
  * The geometry for the chunk at chunk-coordinates (cx, cy, cz), or null when that chunk has nothing
  * visible in it. Two triangles per exposed face, both tinted with the same computed colour.
  */
 export function buildChunkGeometry(world, cx, cy, cz) {
   const positions = [];
   const tints = [];
-  const scratch = new THREE.Color();
+  const colour = new THREE.Color();
   const startX = cx * CHUNK;
   const startY = cy * CHUNK;
   const startZ = cz * CHUNK;
@@ -56,19 +68,16 @@ export function buildChunkGeometry(world, cx, cy, cz) {
 
         for (let faceIndex = 0; faceIndex < CUBE_FACES.length; faceIndex += 1) {
           const face = CUBE_FACES[faceIndex];
-          const neighbour = world.get(x + face.normal[0], y + face.normal[1], z + face.normal[2]);
-          const neighbourBlock = BLOCKS[neighbour];
-          const sealed = liquid
-            ? neighbourBlock.render === true
-            : neighbourBlock.solid === true || neighbour === EMBER;
-          if (sealed) continue;
+          const [nx, ny, nz] = face.normal;
+          if (hidesFace(world.get(x + nx, y + ny, z + nz), liquid)) continue;
 
+          // Glowing blocks ignore most of the face shading, so they read as their own light source.
           const light = block.glow ? 0.97 + face.light * 0.05 : face.light;
-          scratch.setHex(block.colors[face.swatch]);
-          scratch.multiplyScalar(light * grain(x, y, z, faceIndex));
-          const r = scratch.r;
-          const g = scratch.g;
-          const b = scratch.b;
+          colour.setHex(block.colors[face.swatch]);
+          colour.multiplyScalar(light * grain(x, y, z, faceIndex));
+          const r = colour.r;
+          const g = colour.g;
+          const b = colour.b;
 
           const [a, c2, c3, d] = face.quad;
           // Two triangles, wound the same way around the quad's four corners.

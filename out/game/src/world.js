@@ -3,6 +3,9 @@
 // Sunshards in its turf; and the Hollow Sky overhead, an inverted island whose flat underside is the
 // second floor, holding four more Sunshards and three return mirrors. The module also owns the aim
 // ray and the dirty-chunk bookkeeping, so the renderer only rebuilds the chunks an edit touched.
+//
+// Generation is a fixed recipe: the shore noise, the banding, the scattered spires, shards, mirrors
+// and drifting rocks all draw from one seeded stream in a fixed order, so a seed is a place.
 import {
   AIR, ANCHOR, BLOCKS, CHALK, CLOUDSTONE, EMBER, LOAM, MIRROR, PEAT, QUARRY, SHALE, SKY, SKYLOAM,
   SUNSHARD, WORLD,
@@ -11,10 +14,14 @@ import { createNoise, createRandom } from './random.js';
 
 const chunkKey = (cx, cy, cz) => `${cx},${cy},${cz}`;
 
-/** The sunshard angles on each island; generation and staging scenes both rely on them being fixed. */
+/** The Sunshard angles on each island; generation and the staging scenes both rely on them being fixed. */
 const LOWER_SHARD_ANGLES = [0.55, 2.35, 4.35];
 const SKY_SHARD_ANGLES = [0.25, 1.85, 3.4, 5.15];
 const RETURN_MIRROR_ANGLES = [1.1, 2.65, 4.3];
+
+/** Where the Emberflow crater sits, relative to the quarry's centre. */
+const EMBER_OFFSET = { dx: 10, dz: -8 };
+const EMBER_RADIUS = 3.6;
 
 export function createWorld(seed) {
   const W = WORLD.width;
@@ -113,6 +120,7 @@ export function createWorld(seed) {
           else if (noise(x * 0.29 + 5, y * 0.23 + z * 0.17) > 0.68) id = CHALK;
           put(x, y, z, id);
         }
+        // The roots: anchorstone below, then two graded courses of violet where the island is widest.
         put(x, QUARRY.bottom, ANCHOR);
         put(x, QUARRY.bottom + 1, distance < 0.9 ? MIRROR : ANCHOR);
         put(x, QUARRY.bottom + 2, distance < 0.9 ? MIRROR : SHALE);
@@ -213,6 +221,7 @@ export function createWorld(seed) {
         if (distance > radius) continue;
         const top = surfaceAt(x, z);
         if (top < 0) continue;
+        // Hollow the column down to the lava, then leave a rim of shale for the eye to read.
         for (let y = 18; y <= top; y += 1) put(x, y, z, AIR);
         put(x, 16, z, EMBER);
         put(x, 17, z, EMBER);
@@ -233,8 +242,8 @@ export function createWorld(seed) {
 
     buildQuarry();
 
-    state.ember = { x: QUARRY.cx + 10, z: QUARRY.cz - 8 };
-    carveEmber(state.ember.x, state.ember.z, 3.6);
+    state.ember = { x: QUARRY.cx + EMBER_OFFSET.dx, z: QUARRY.cz + EMBER_OFFSET.dz };
+    carveEmber(state.ember.x, state.ember.z, EMBER_RADIUS);
 
     raiseSpires(9);
     buryShards(LOWER_SHARD_ANGLES, QUARRY, 0.62, false);
@@ -242,7 +251,7 @@ export function createWorld(seed) {
     buildSky();
     buryShards(SKY_SHARD_ANGLES, SKY, 0.58, true);
 
-    // Return mirrors sit in the ceiling: breaking one up here turns gravity back toward the quarry.
+    // Return mirrors sit in the ceiling: breaking one up there turns gravity back toward the quarry.
     for (const angle of RETURN_MIRROR_ANGLES) {
       const x = Math.round(SKY.cx + Math.cos(angle) * SKY.rx * 0.35);
       const z = Math.round(SKY.cz + Math.sin(angle) * SKY.rz * 0.35);

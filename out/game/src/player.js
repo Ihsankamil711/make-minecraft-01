@@ -1,8 +1,11 @@
 // The miner's body: a square column that walks, jumps and falls through the block grid, its motion
 // resolved one axis at a time so a wall never swallows a frame. Gravity is a sign the body carries,
-// so one motion routine serves the quarry floor (-1) and the Hollow Sky's ceiling (+1), and the only
-// thing that has to change between them is which way the eye sits and which way A and D point.
+// so one motion routine serves the quarry floor (-1) and the Hollow Sky's ceiling (+1); the only
+// things that change between them are which way the eye sits and which way A and D point.
 import { PLAYER, SPAWN } from './config.js';
+
+/** Slightly less than a cell, so a body resting exactly on a boundary does not claim the next block. */
+const NUDGE = 1e-5;
 
 export function createPlayer(world) {
   const body = {
@@ -19,15 +22,15 @@ export function createPlayer(world) {
   };
 
   /** Would the body's box sit inside solid ground at this spot? */
-  function overlaps(x, y, z) {
+  function blocked(x, y, z) {
     const half = PLAYER.halfWidth;
-    const reach = PLAYER.halfHeight;
-    const minX = Math.floor(x - half + 1e-5);
-    const maxX = Math.floor(x + half - 1e-5);
-    const minY = Math.floor(y - reach + 1e-5);
-    const maxY = Math.floor(y + reach - 1e-5);
-    const minZ = Math.floor(z - half + 1e-5);
-    const maxZ = Math.floor(z + half - 1e-5);
+    const tall = PLAYER.halfHeight;
+    const minX = Math.floor(x - half + NUDGE);
+    const maxX = Math.floor(x + half - NUDGE);
+    const minY = Math.floor(y - tall + NUDGE);
+    const maxY = Math.floor(y + tall - NUDGE);
+    const minZ = Math.floor(z - half + NUDGE);
+    const maxZ = Math.floor(z + half - NUDGE);
     for (let by = minY; by <= maxY; by += 1) {
       for (let bz = minZ; bz <= maxZ; bz += 1) {
         for (let bx = minX; bx <= maxX; bx += 1) {
@@ -38,16 +41,21 @@ export function createPlayer(world) {
     return false;
   }
 
-  /** Clear the body and place its feet on the quarry's turf, facing out over the island. */
-  function spawn(x = SPAWN.x, z = SPAWN.z) {
-    const top = world.surfaceAt(Math.floor(x), Math.floor(z));
+  /** Drop the body's motion and stand it at a spot, facing the way the caller asks. */
+  function stand(x, z, y, gravity) {
     body.x = x;
     body.z = z;
-    body.y = (top < 0 ? 30 : top + 1) + PLAYER.halfHeight + 0.01;
+    body.y = y;
     body.vx = 0;
     body.vy = 0;
     body.vz = 0;
-    body.gravity = -1;
+    body.gravity = gravity;
+  }
+
+  /** Clear the body and place its feet on the quarry's turf, facing out over the island. */
+  function spawn(x = SPAWN.x, z = SPAWN.z) {
+    const top = world.surfaceAt(Math.floor(x), Math.floor(z));
+    stand(x, z, (top < 0 ? 30 : top + 1) + PLAYER.halfHeight + 0.01, -1);
     body.grounded = false;
     body.yaw = Math.PI;
     body.pitch = -0.08;
@@ -56,13 +64,7 @@ export function createPlayer(world) {
   /** Stand the body on the Hollow Sky's underside, in inverted gravity. */
   function spawnInverted(x, z) {
     const floor = world.undersideAt(Math.floor(x), Math.floor(z));
-    body.x = x;
-    body.z = z;
-    body.y = (floor < 0 ? 44 : floor) - PLAYER.halfHeight;
-    body.vx = 0;
-    body.vy = 0;
-    body.vz = 0;
-    body.gravity = 1;
+    stand(x, z, (floor < 0 ? 44 : floor) - PLAYER.halfHeight, 1);
     body.grounded = true;
     body.pitch = 0.25;
   }
@@ -81,13 +83,9 @@ export function createPlayer(world) {
   function step(dt, move) {
     const sin = Math.sin(body.yaw);
     const cos = Math.cos(body.yaw);
-    const forwardX = -sin;
-    const forwardZ = -cos;
-    const rightX = cos;
-    const rightZ = -sin;
     const strafe = body.gravity === 1 ? -move.strafe : move.strafe;
-    let dx = forwardX * move.forward + rightX * strafe;
-    let dz = forwardZ * move.forward + rightZ * strafe;
+    let dx = -sin * move.forward + cos * strafe;
+    let dz = -cos * move.forward - sin * strafe;
     const length = Math.hypot(dx, dz);
     if (length > 1) {
       dx /= length;
@@ -100,20 +98,22 @@ export function createPlayer(world) {
       body.vy = -body.gravity * PLAYER.jump;
       body.grounded = false;
     }
-    const pull = body.gravity * PLAYER.gravity * dt;
-    body.vy = Math.max(-PLAYER.terminal, Math.min(PLAYER.terminal, body.vy + pull));
+    body.vy += body.gravity * PLAYER.gravity * dt;
+    body.vy = Math.max(-PLAYER.terminal, Math.min(PLAYER.terminal, body.vy));
 
+    // Horizontal motion first, each axis on its own so sliding along a wall keeps the other axis.
     const nextX = body.x + body.vx * dt;
-    if (overlaps(nextX, body.y, body.z)) body.vx = 0;
+    if (blocked(nextX, body.y, body.z)) body.vx = 0;
     else body.x = nextX;
 
     const nextZ = body.z + body.vz * dt;
-    if (overlaps(body.x, body.y, nextZ)) body.vz = 0;
+    if (blocked(body.x, body.y, nextZ)) body.vz = 0;
     else body.z = nextZ;
 
+    // Then the vertical, where a collision either lands the body or stops it against a ceiling.
     const nextY = body.y + body.vy * dt;
     body.grounded = false;
-    if (!overlaps(body.x, nextY, body.z)) {
+    if (!blocked(body.x, nextY, body.z)) {
       body.y = nextY;
     } else {
       if (body.vy * body.gravity > 0) {
@@ -143,5 +143,5 @@ export function createPlayer(world) {
     };
   }
 
-  return { body, spawn, spawnInverted, flip, step, blocked: overlaps, eye, box };
+  return { body, spawn, spawnInverted, flip, step, blocked, eye, box };
 }

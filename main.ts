@@ -20,6 +20,7 @@ const CAPS = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
+/** The gate accepts a cover plus up to three more, and refuses a lone one. */
 const MIN_SCREENSHOTS = 3;
 /** The dossier itself has its own ceiling in the gate, separate from the source text it carries. */
 const DOSSIER_MAX_BYTES = 1572864;
@@ -44,8 +45,10 @@ if (!existsSync(join(gameTarget, 'index.html'))) throw new Error('game/index.htm
 if (existsSync(shotSource)) cpSync(shotSource, shotTarget, { recursive: true });
 mkdirSync(shotTarget, { recursive: true });
 
+const kilobytes = (bytes: number): string => (bytes / 1024).toFixed(1);
+
 /** Count the files and bytes copied into `game/`, so a runaway build is visible before the gate sees it. */
-function measureGame() {
+function measureGame(): { files: number; bytes: number } {
   let files = 0;
   let bytes = 0;
   const walk = (dir: string): void => {
@@ -62,7 +65,12 @@ function measureGame() {
   return { files, bytes };
 }
 
-const shots = readdirSync(shotTarget).filter((name) => /\.(png|jpe?g)$/i.test(name) && !name.startsWith('.'));
+/** Every screenshot the hand-in ships, in name order; hidden files never count. */
+function listScreenshots(): string[] {
+  return readdirSync(shotTarget).filter((name) => /\.(png|jpe?g)$/i.test(name) && !name.startsWith('.'));
+}
+
+const shots = listScreenshots();
 if (shots.length < MIN_SCREENSHOTS || shots.length > CAPS.screenshots.max) {
   throw new Error(`screenshots/ holds ${shots.length} images; the gate wants 3 or 4`);
 }
@@ -83,6 +91,6 @@ if (dossierBytes > DOSSIER_MAX_BYTES) {
 writeFileSync(join(outputRoot, 'dossier.json'), dossier);
 
 console.log(`FALLUP handed in from ${repoRoot}`);
-console.log(`  game/: ${copied.files} files, ${(copied.bytes / 1024).toFixed(1)} KiB`);
+console.log(`  game/: ${copied.files} files, ${kilobytes(copied.bytes)} KiB`);
 console.log(`  screenshots/: ${shots.join(', ')}`);
 console.log(`  dossier: ${dossierBytes} bytes -> ${join(outputRoot, 'dossier.json')}`);

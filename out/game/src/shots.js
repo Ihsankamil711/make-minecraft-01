@@ -42,9 +42,8 @@ const SCENES = {
     game.stageShards(5);
     game.run.time = 146;
     holdMessage(game, 'GRAVITY UP — A / D mirrored, the ceiling is the floor');
-    const shard = game.world.state.shards.find(
-      ([x, y, z]) => x > SKY.cx && z < SKY.cz + 10 && game.world.get(x, y, z) === SUNSHARD,
-    );
+    const live = ([x, y, z]) => x > SKY.cx && z < SKY.cz + 10 && game.world.get(x, y, z) === SUNSHARD;
+    const shard = game.world.state.shards.find(live);
     const target = shard
       ? { x: shard[0] + 0.5, y: shard[1] + 0.5, z: shard[2] + 0.5 }
       : { x: SKY.cx, y: SKY.floor, z: SKY.cz };
@@ -58,12 +57,9 @@ const SCENES = {
     game.start();
     game.stageShards(3);
     game.run.time = 132;
-    game.player.spawn(game.world.state.ember.x - 4.5, game.world.state.ember.z - 1.5);
-    aimAt(game.look, game.player.eye(), {
-      x: game.world.state.ember.x,
-      y: 17.5,
-      z: game.world.state.ember.z,
-    });
+    const ember = game.world.state.ember;
+    game.player.spawn(ember.x - 4.5, ember.z - 1.5);
+    aimAt(game.look, game.player.eye(), { x: ember.x, y: 17.5, z: ember.z });
     game.run.mode = MODE.LOST;
     game.run.message = 'The Emberflow took you';
     game.flash('rgba(255, 96, 28, 0.38)', 0.85);

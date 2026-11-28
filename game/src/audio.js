@@ -1,6 +1,10 @@
-// FALLUP makes all of its sound in the browser: no files, no downloads. A tiny synth over Web Audio
-// builds each cue from an oscillator envelope and, where a cue wants grit, one filtered noise burst.
-// The palette is deliberately hollow: square and sawtooth for work, pure sines for anything gold.
+// FALLUP makes all of its own sound: no files, no downloads. A tiny synth over Web Audio builds each
+// cue from an oscillator envelope and, where a cue wants grit, one filtered noise burst. The palette
+// is deliberately hollow: square and sawtooth for work, pure sines for anything gold.
+
+/** The shortest ramp the synth will ever take, so an exponential ramp never asks for zero. */
+const SILENCE = 0.0001;
+
 export function createAudio() {
   let context = null;
   let output = null;
@@ -18,6 +22,7 @@ export function createAudio() {
       output = context.createGain();
       output.gain.value = 0.5;
       output.connect(context.destination);
+      // One second of white noise, reused by every burst that wants grit.
       const frames = Math.floor(context.sampleRate * 0.4);
       grit = context.createBuffer(1, frames, context.sampleRate);
       const samples = grit.getChannelData(0);
@@ -35,9 +40,9 @@ export function createAudio() {
     osc.type = wave;
     osc.frequency.setValueAtTime(from, at);
     osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), at + duration);
-    env.gain.setValueAtTime(0.0001, at);
+    env.gain.setValueAtTime(SILENCE, at);
     env.gain.exponentialRampToValueAtTime(level, at + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    env.gain.exponentialRampToValueAtTime(SILENCE, at + duration);
     osc.connect(env).connect(output);
     osc.start(at);
     osc.stop(at + duration + 0.02);
@@ -55,10 +60,24 @@ export function createAudio() {
     filter.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.35), at + duration);
     const env = context.createGain();
     env.gain.setValueAtTime(level, at);
-    env.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    env.gain.exponentialRampToValueAtTime(SILENCE, at + duration);
     source.connect(filter).connect(env).connect(output);
     source.start(at);
     source.stop(at + duration + 0.02);
+  }
+
+  /** A short rising or falling run of notes, one per entry, spaced by `step` seconds. */
+  function run(freqs, { wave, level, duration, step, sag = false, rise = false }) {
+    freqs.forEach((freq, i) => {
+      note({
+        from: freq,
+        to: rise ? freq * rise : sag ? freq * 0.98 : freq,
+        duration,
+        wave,
+        level,
+        delay: i * step,
+      });
+    });
   }
 
   return {
@@ -92,15 +111,11 @@ export function createAudio() {
     },
     /** Every Sunshard found: an arpeggio that resolves upward. */
     win() {
-      [523, 659, 784, 1047].forEach((freq, i) => {
-        note({ from: freq, duration: 0.3, wave: 'sine', level: 0.11, delay: i * 0.12 });
-      });
+      run([523, 659, 784, 1047], { wave: 'sine', level: 0.11, duration: 0.3, step: 0.12 });
     },
     /** A run over: three descending triangle notes, the last one sagging. */
     lose() {
-      [330, 262, 196].forEach((freq, i) => {
-        note({ from: freq, to: freq * 0.98, duration: 0.35, wave: 'triangle', level: 0.1, delay: i * 0.16 });
-      });
+      run([330, 262, 196], { wave: 'triangle', level: 0.1, duration: 0.35, step: 0.16, sag: true });
     },
   };
 }

@@ -22,36 +22,20 @@ const END_COPY = {
   lost: 'The mirror seam is still down there. Mine it, fall upward, and remember that the ceiling is a floor when you get there.',
 };
 
+/** The page nodes one run needs, looked up once so no update ever queries the document. */
+const NODES = [
+  'hud', 'title', 'pause', 'end', 'shards', 'shardTotal', 'pips', 'time', 'best',
+  'gravityBadge', 'gravityWord', 'gravityNote', 'toast', 'hint', 'hotbar', 'flash',
+  'endEyebrow', 'endTitle', 'endText', 'endShards', 'endTime', 'endDug', 'endFlips',
+];
+
 export function createHud() {
-  const byId = (id) => document.getElementById(id);
-  const el = {
-    hud: byId('hud'),
-    title: byId('title'),
-    pause: byId('pause'),
-    end: byId('end'),
-    shards: byId('shards'),
-    shardTotal: byId('shardTotal'),
-    pips: byId('pips'),
-    time: byId('time'),
-    best: byId('best'),
-    gravityBadge: byId('gravityBadge'),
-    gravityWord: byId('gravityWord'),
-    gravityNote: byId('gravityNote'),
-    toast: byId('toast'),
-    hint: byId('hint'),
-    hotbar: byId('hotbar'),
-    flash: byId('flash'),
-    endEyebrow: byId('endEyebrow'),
-    endTitle: byId('endTitle'),
-    endText: byId('endText'),
-    endShards: byId('endShards'),
-    endTime: byId('endTime'),
-    endDug: byId('endDug'),
-    endFlips: byId('endFlips'),
-  };
+  const el = {};
+  for (const id of NODES) el[id] = document.getElementById(id);
 
   let pipTotal = 0;
 
+  /** The five hotbar slots, built once: key hint, colour swatch and a live count. */
   const slots = HOTBAR.map((id, index) => {
     const slot = document.createElement('div');
     slot.className = 'slot';
@@ -103,6 +87,15 @@ export function createHud() {
     el.endFlips.textContent = String(run.flips);
   }
 
+  function updateFlash(run) {
+    if (run.flash.value > 0) {
+      el.flash.style.background = run.flash.color;
+      el.flash.style.opacity = String(Math.min(0.85, run.flash.value));
+    } else {
+      el.flash.style.opacity = '0';
+    }
+  }
+
   function update(game) {
     const { run } = game;
     if (pipTotal !== run.total) buildPips(run.total);
@@ -123,13 +116,7 @@ export function createHud() {
     el.hint.innerHTML = inverted ? HINTS.inverted : HINTS.normal;
 
     updateSlotBar(run);
-
-    if (run.flash.value > 0) {
-      el.flash.style.background = run.flash.color;
-      el.flash.style.opacity = String(Math.min(0.85, run.flash.value));
-    } else {
-      el.flash.style.opacity = '0';
-    }
+    updateFlash(run);
 
     setVisible(el.title, run.mode === MODE.TITLE);
     setVisible(el.pause, run.mode === MODE.PAUSED);
