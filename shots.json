@@ -1,0 +1,32 @@
+{
+  "game": "FALLUP",
+  "seed": 20261128,
+  "viewport": "1280x720",
+  "captured_with": "tools/capture.mjs",
+  "screenshots": [
+    {
+      "file": "screenshots/1-title.jpg",
+      "scene": "start",
+      "url": "?shot=start&seed=20261128",
+      "description": "Title orbit over the Quarry and the upside-down Hollow Sky, showing both islands at once."
+    },
+    {
+      "file": "screenshots/2-quarry.jpg",
+      "scene": "play",
+      "url": "?shot=play&seed=20261128",
+      "description": "First-person quarry floor mid-run, two Sunshards banked and the Emberflow hinted to the east."
+    },
+    {
+      "file": "screenshots/3-hollow-sky.jpg",
+      "scene": "sky",
+      "url": "?shot=sky&seed=20261128",
+      "description": "Inverted gravity on the Hollow Sky: the ceiling is the floor, with the GRAVITY UP badge and mirrored A/D."
+    },
+    {
+      "file": "screenshots/4-emberflow.jpg",
+      "scene": "lost",
+      "url": "?shot=lost&seed=20261128",
+      "description": "The Emberflow failure card after the lava catches the miner, with the run summary on screen."
+    }
+  ]
+}
