@@ -245,7 +245,9 @@ export function createGame(seed) {
     if (controls.slot !== undefined && controls.slot >= 0) run.selected = controls.slot;
     player.body.yaw = look.yaw;
     player.body.pitch = look.pitch;
-    player.step(dt, controls);
+    // The body wants the movement axes and the jump flag, which controls carries in separate fields.
+    const axes = controls.move ?? { forward: 0, strafe: 0 };
+    player.step(dt, { forward: axes.forward, strafe: axes.strafe, jump: controls.jump === true });
     updateAim();
 
     if (controls.clicks && controls.clicks.dig) mine();

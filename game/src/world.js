@@ -121,9 +121,9 @@ export function createWorld(seed) {
           put(x, y, z, id);
         }
         // The roots: anchorstone below, then two graded courses of violet where the island is widest.
-        put(x, QUARRY.bottom, ANCHOR);
-        put(x, QUARRY.bottom + 1, distance < 0.9 ? MIRROR : ANCHOR);
-        put(x, QUARRY.bottom + 2, distance < 0.9 ? MIRROR : SHALE);
+        put(x, QUARRY.bottom, z, ANCHOR);
+        put(x, QUARRY.bottom + 1, z, distance < 0.9 ? MIRROR : ANCHOR);
+        put(x, QUARRY.bottom + 2, z, distance < 0.9 ? MIRROR : SHALE);
       }
     }
   }
@@ -292,7 +292,8 @@ export function createWorld(seed) {
 
     for (let guard = 0; guard < 256 && travelled <= maxDistance; guard += 1) {
       const id = get(x, y, z);
-      if (id !== AIR && !BLOCKS[id].hazard && BLOCKS[id].render) {
+      // Blocks are visible unless they say otherwise: only air opts out of being drawn and aimed at.
+      if (id !== AIR && !BLOCKS[id].hazard && BLOCKS[id].render !== false) {
         return { x, y, z, normal: normal.slice(), block: id, distance: travelled };
       }
       if (nextX < nextY && nextX < nextZ) {
