@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FALLUP — a voxel sandbox in two gravities</title>
+<style>
+  :root {
+    --ink: #f4f7fb;
+    --muted: #9fb2c6;
+    --gold: #ffd166;
+    --gold-deep: #e8a93a;
+    --cyan: #74e6cf;
+    --violet: #b07cf0;
+    --ember: #ff7a34;
+    --panel: rgba(11, 20, 31, 0.72);
+    --line: rgba(170, 205, 235, 0.18);
+    --font: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #060a11; }
+  body {
+    font-family: var(--font);
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse at 50% 18%, #27405b 0%, #111d2c 42%, #070b12 78%, #03050a 100%);
+    user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(2,5,9,0.55) 100%);
+  }
+  #flash { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 120ms linear; }
+  .hidden { display: none !important; }
+
+  /* ---------- title ---------- */
+  .screen {
+    position: fixed; inset: 0; z-index: 8; display: grid; place-items: center;
+    padding: 28px;
+    background: radial-gradient(ellipse at 50% 44%, rgba(7, 13, 21, 0.42) 0%, rgba(4, 8, 14, 0.88) 100%);
+  }
+  .title-inner { width: min(960px, 100%); text-align: left; }
+  .eyebrow {
+    font-size: 13px; letter-spacing: 0.34em; color: var(--cyan);
+    text-transform: uppercase; margin-bottom: 14px;
+  }
+  h1 {
+    margin: 0; font-size: clamp(84px, 13vw, 168px); line-height: 0.82;
+    letter-spacing: -0.02em; font-weight: 900;
+    text-shadow: 0 10px 40px rgba(0,0,0,0.55);
+  }
+  h1 span {
+    background: linear-gradient(100deg, var(--gold) 10%, var(--cyan) 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline {
+    margin: 22px 0 0; max-width: 640px; font-size: 19px; line-height: 1.5; color: #d4e0ec;
+  }
+  .tagline b { color: var(--violet); font-weight: 700; }
+  .controls {
+    margin: 26px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 26px; max-width: 700px;
+  }
+  .controls div { display: flex; align-items: baseline; gap: 10px; font-size: 14px; color: var(--muted); }
+  .keys { display: flex; gap: 4px; flex: 0 0 auto; }
+  kbd {
+    font-family: var(--font); font-size: 11px; font-weight: 700; line-height: 1;
+    padding: 5px 7px; border-radius: 5px; color: #e9f2fa;
+    background: rgba(156, 190, 220, 0.12);
+    border: 1px solid rgba(180, 210, 235, 0.28);
+    border-bottom-width: 2px;
+  }
+  .cta-row { margin-top: 30px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  button.cta {
+    font-family: var(--font); font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
+    color: #12202c; background: linear-gradient(180deg, #ffe08c, var(--gold-deep));
+    border: 1px solid #ffe9ad; border-radius: 10px; padding: 15px 28px;
+    cursor: pointer; box-shadow: 0 12px 34px rgba(240, 180, 60, 0.28);
+  }
+  button.cta:hover { filter: brightness(1.07); }
+  .footnote { margin: 18px 0 0; font-size: 13px; color: #8ba0b5; }
+  .footnote b { color: #ff9c63; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+  .topbar {
+    position: absolute; top: 20px; left: 20px; right: 20px;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 16px; min-width: 152px; backdrop-filter: blur(6px);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+  }
+  .label { display: block; font-size: 10px; letter-spacing: 0.24em; color: var(--muted); text-transform: uppercase; }
+  .big { display: block; font-size: 28px; font-weight: 900; line-height: 1.08; margin-top: 3px; }
+  .sub { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; letter-spacing: 0.05em; }
+  .goal .big { color: var(--gold); }
+  .pips { display: flex; gap: 4px; margin-top: 8px; }
+  .pip { width: 14px; height: 5px; border-radius: 3px; background: rgba(255, 209, 102, 0.18); }
+  .pip.filled { background: var(--gold); box-shadow: 0 0 8px rgba(255, 209, 102, 0.65); }
+  .clock { text-align: right; }
+  .gravity {
+    align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 9px 20px; border-radius: 999px;
+    background: rgba(10, 20, 30, 0.74); border: 1px solid rgba(116, 230, 207, 0.35);
+    color: var(--cyan); box-shadow: 0 10px 26px rgba(0,0,0,0.3);
+  }
+  .gravity .arrow { font-size: 19px; line-height: 1; }
+  .gravity .word { font-size: 11px; font-weight: 800; letter-spacing: 0.2em; }
+  .gravity .note { font-size: 10px; color: var(--muted); letter-spacing: 0.05em; }
+  .gravity.inverted { border-color: rgba(255, 209, 102, 0.6); color: var(--gold); }
+  .gravity.inverted .arrow { transform: rotate(180deg); }
+  #toast {
+    position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
+    max-width: 620px; text-align: center; font-size: 17px; font-weight: 700;
+    color: #f2f7fc; text-shadow: 0 2px 16px rgba(0,0,0,0.9); opacity: 0;
+    transition: opacity 180ms ease; padding: 0 20px;
+  }
+  #toast.show { opacity: 1; }
+  #hint {
+    position: absolute; left: 22px; bottom: 22px; max-width: 470px;
+    font-size: 12.5px; line-height: 1.45; color: #a9bccd;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+  }
+  #hint b { color: var(--violet); }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 18px; height: 18px;
+    transform: translate(-50%, -50%);
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255,255,255,0.82);
+    box-shadow: 0 0 4px rgba(0,0,0,0.6);
+  }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
+  #hotbar {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px;
+  }
+  .slot {
+    position: relative; width: 74px; height: 76px; border-radius: 12px;
+    background: rgba(8, 16, 25, 0.76); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    padding-top: 8px; backdrop-filter: blur(6px);
+  }
+  .slot.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(255,209,102,0.5), 0 8px 24px rgba(0,0,0,0.4); }
+  .slot .swatch { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.22); }
+  .slot .count { font-size: 14px; font-weight: 800; margin-top: 5px; }
+  .slot .key { position: absolute; top: 4px; left: 7px; font-size: 9px; color: var(--muted); }
+  .slot.empty .swatch { opacity: 0.28; }
+  .slot.empty .count { color: #6e8194; }
+
+  /* ---------- pause + end cards ---------- */
+  .card {
+    width: min(560px, 100%); text-align: center;
+    background: linear-gradient(180deg, rgba(13, 24, 37, 0.94), rgba(6, 12, 20, 0.96));
+    border: 1px solid var(--line); border-radius: 20px; padding: 38px 34px 34px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+  }
+  .card .eyebrow { text-align: center; margin-bottom: 8px; }
+  .card h2 { margin: 0 0 8px; font-size: 44px; line-height: 1.04; letter-spacing: -0.01em; }
+  .card h2.win { color: var(--gold); }
+  .card h2.lose { color: var(--ember); }
+  .card p { margin: 10px auto 0; max-width: 430px; font-size: 15px; line-height: 1.5; color: #c3d2e0; }
+  .stats {
+    display: flex; justify-content: center; gap: 34px; margin: 24px 0 0;
+    padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  }
+  .stats div { text-align: center; }
+  .stats .n { display: block; font-size: 24px; font-weight: 900; }
+  .stats .k { display: block; font-size: 10px; letter-spacing: 0.18em; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+  .card .cta { margin-top: 24px; }
+  .card .after { margin-top: 12px; font-size: 12px; color: #8ba0b5; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="FALLUP: a first-person voxel quarry where breaking the violet Mirrorstrata flips gravity"></canvas>
+<div id="vignette"></div>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <div class="panel goal">
+      <span class="label">Sunshards</span>
+      <span class="big"><span id="shards">0</span> / <span id="shardTotal">7</span></span>
+      <div class="pips" id="pips"></div>
+    </div>
+    <div class="gravity" id="gravityBadge">
+      <span class="arrow">↓</span>
+      <span class="word" id="gravityWord">GRAVITY DOWN</span>
+      <span class="note" id="gravityNote">A / D normal</span>
+    </div>
+    <div class="panel clock">
+      <span class="label">Descent time</span>
+      <span class="big" id="time">00:00</span>
+      <span class="sub" id="best">BEST --:--</span>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="hint"></div>
+  <div id="crosshair"></div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="title" class="screen">
+  <div class="title-inner">
+    <div class="eyebrow">A voxel sandbox in two gravities</div>
+    <h1>FALL<span>UP</span></h1>
+    <p class="tagline">
+      The quarry's roots are a door. Dig down through the violet <b>Mirrorstrata</b>,
+      and the sky becomes your floor: an upside-down island where every step is taken
+      on the ceiling — with the left and right of the world swapped.
+    </p>
+    <div class="controls">
+      <div><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> walk</div>
+      <div><span class="keys"><kbd>Mouse</kbd></span> look around</div>
+      <div><span class="keys"><kbd>Space</kbd></span> jump against gravity</div>
+      <div><span class="keys"><kbd>LMB</kbd></span> mine a block</div>
+      <div><span class="keys"><kbd>RMB</kbd></span> build a block</div>
+      <div><span class="keys"><kbd>1</kbd>–<kbd>5</kbd></span> pick a block</div>
+      <div><span class="keys"><kbd>P</kbd></span> pause</div>
+      <div><span class="keys"><kbd>R</kbd></span> restart in a new quarry</div>
+    </div>
+    <div class="cta-row">
+      <button class="cta" id="startButton">Enter the Quarry</button>
+      <span class="footnote">Find all seven Sunshards before the clock embarrasses you.</span>
+    </div>
+    <p class="footnote">
+      There is a way to fail: the <b>Emberflow</b> crater eats anyone who walks in, and the void eats
+      anyone who steps off the islands. The clock is your score.
+    </p>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="card">
+    <div class="eyebrow">Held breath</div>
+    <h2>Paused</h2>
+    <p>The quarry waits. The sky is not going anywhere, which is more than can be said for you.</p>
+    <button class="cta" id="resumeButton">Keep Digging</button>
+    <div class="after">Click to capture the mouse again · P to resume · R to restart</div>
+  </div>
+</div>
+
+<div id="end" class="screen hidden">
+  <div class="card">
+    <div class="eyebrow" id="endEyebrow">Run over</div>
+    <h2 id="endTitle" class="lose">The quarry wins</h2>
+    <p id="endText"></p>
+    <div class="stats">
+      <div><span class="n" id="endShards">0 / 7</span><span class="k">Sunshards</span></div>
+      <div><span class="n" id="endTime">00:00</span><span class="k">Time</span></div>
+      <div><span class="n" id="endDug">0</span><span class="k">Blocks mined</span></div>
+      <div><span class="n" id="endFlips">0</span><span class="k">Gravity flips</span></div>
+    </div>
+    <button class="cta" id="restartButton">Dig a New Quarry</button>
+    <div class="after">R restarts anywhere · Space starts again</div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
