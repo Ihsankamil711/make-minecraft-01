@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FALLUP — a voxel sandbox in two gravities</title>
+<link rel="icon" href="data:,">
 <style>
+  /* ---------- palette and base ---------- */
   :root {
     --ink: #f4f7fb;
     --muted: #9fb2c6;
@@ -22,22 +24,23 @@
   body {
     font-family: var(--font);
     color: var(--ink);
-    background:
-      radial-gradient(ellipse at 50% 18%, #27405b 0%, #111d2c 42%, #070b12 78%, #03050a 100%);
+    background: radial-gradient(ellipse at 50% 18%, #27405b 0%, #111d2c 42%, #070b12 78%, #03050a 100%);
     user-select: none;
   }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #vignette {
     position: fixed; inset: 0; pointer-events: none; z-index: 2;
-    background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(2,5,9,0.55) 100%);
+    background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 52%, rgba(2, 5, 9, 0.55) 100%);
   }
-  #flash { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 120ms linear; }
+  #flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    opacity: 0; transition: opacity 120ms linear;
+  }
   .hidden { display: none !important; }
 
   /* ---------- title ---------- */
   .screen {
-    position: fixed; inset: 0; z-index: 8; display: grid; place-items: center;
-    padding: 28px;
+    position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; padding: 28px;
     background: radial-gradient(ellipse at 50% 44%, rgba(7, 13, 21, 0.42) 0%, rgba(4, 8, 14, 0.88) 100%);
   }
   .title-inner { width: min(960px, 100%); text-align: left; }
@@ -48,15 +51,13 @@
   h1 {
     margin: 0; font-size: clamp(84px, 13vw, 168px); line-height: 0.82;
     letter-spacing: -0.02em; font-weight: 900;
-    text-shadow: 0 10px 40px rgba(0,0,0,0.55);
+    text-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
   }
   h1 span {
     background: linear-gradient(100deg, var(--gold) 10%, var(--cyan) 90%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .tagline {
-    margin: 22px 0 0; max-width: 640px; font-size: 19px; line-height: 1.5; color: #d4e0ec;
-  }
+  .tagline { margin: 22px 0 0; max-width: 640px; font-size: 19px; line-height: 1.5; color: #d4e0ec; }
   .tagline b { color: var(--violet); font-weight: 700; }
   .controls {
     margin: 26px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -79,10 +80,11 @@
     cursor: pointer; box-shadow: 0 12px 34px rgba(240, 180, 60, 0.28);
   }
   button.cta:hover { filter: brightness(1.07); }
+  button.cta:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .footnote { margin: 18px 0 0; font-size: 13px; color: #8ba0b5; }
   .footnote b { color: #ff9c63; }
 
-  /* ---------- HUD ---------- */
+  /* ---------- in-run HUD ---------- */
   #hud { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
   .topbar {
     position: absolute; top: 20px; left: 20px; right: 20px;
@@ -91,73 +93,71 @@
   .panel {
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     padding: 12px 16px; min-width: 152px; backdrop-filter: blur(6px);
-    box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
   }
   .label { display: block; font-size: 10px; letter-spacing: 0.24em; color: var(--muted); text-transform: uppercase; }
   .big { display: block; font-size: 28px; font-weight: 900; line-height: 1.08; margin-top: 3px; }
   .sub { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; letter-spacing: 0.05em; }
   .goal .big { color: var(--gold); }
+  .clock { text-align: right; }
   .pips { display: flex; gap: 4px; margin-top: 8px; }
   .pip { width: 14px; height: 5px; border-radius: 3px; background: rgba(255, 209, 102, 0.18); }
   .pip.filled { background: var(--gold); box-shadow: 0 0 8px rgba(255, 209, 102, 0.65); }
-  .clock { text-align: right; }
+
   .gravity {
     align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px;
     padding: 9px 20px; border-radius: 999px;
     background: rgba(10, 20, 30, 0.74); border: 1px solid rgba(116, 230, 207, 0.35);
-    color: var(--cyan); box-shadow: 0 10px 26px rgba(0,0,0,0.3);
+    color: var(--cyan); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
   }
   .gravity .arrow { font-size: 19px; line-height: 1; }
   .gravity .word { font-size: 11px; font-weight: 800; letter-spacing: 0.2em; }
   .gravity .note { font-size: 10px; color: var(--muted); letter-spacing: 0.05em; }
   .gravity.inverted { border-color: rgba(255, 209, 102, 0.6); color: var(--gold); }
   .gravity.inverted .arrow { transform: rotate(180deg); }
+
   #toast {
     position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
     max-width: 620px; text-align: center; font-size: 17px; font-weight: 700;
-    color: #f2f7fc; text-shadow: 0 2px 16px rgba(0,0,0,0.9); opacity: 0;
+    color: #f2f7fc; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.9); opacity: 0;
     transition: opacity 180ms ease; padding: 0 20px;
   }
   #toast.show { opacity: 1; }
   #hint {
     position: absolute; left: 22px; bottom: 22px; max-width: 470px;
     font-size: 12.5px; line-height: 1.45; color: #a9bccd;
-    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
   }
   #hint b { color: var(--violet); }
-  #crosshair {
-    position: absolute; left: 50%; top: 50%; width: 18px; height: 18px;
-    transform: translate(-50%, -50%);
-  }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); }
   #crosshair::before, #crosshair::after {
-    content: ""; position: absolute; background: rgba(255,255,255,0.82);
-    box-shadow: 0 0 4px rgba(0,0,0,0.6);
+    content: ""; position: absolute; background: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
   }
   #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
   #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
-  #hotbar {
-    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 8px;
-  }
+
+  #hotbar { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
   .slot {
     position: relative; width: 74px; height: 76px; border-radius: 12px;
     background: rgba(8, 16, 25, 0.76); border: 1px solid var(--line);
     display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
     padding-top: 8px; backdrop-filter: blur(6px);
   }
-  .slot.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(255,209,102,0.5), 0 8px 24px rgba(0,0,0,0.4); }
-  .slot .swatch { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.22); }
+  .slot.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(255, 209, 102, 0.5), 0 8px 24px rgba(0, 0, 0, 0.4); }
+  .slot .swatch { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22); }
   .slot .count { font-size: 14px; font-weight: 800; margin-top: 5px; }
   .slot .key { position: absolute; top: 4px; left: 7px; font-size: 9px; color: var(--muted); }
   .slot.empty .swatch { opacity: 0.28; }
   .slot.empty .count { color: #6e8194; }
 
-  /* ---------- pause + end cards ---------- */
+  /* ---------- pause and end cards ---------- */
   .card {
     width: min(560px, 100%); text-align: center;
     background: linear-gradient(180deg, rgba(13, 24, 37, 0.94), rgba(6, 12, 20, 0.96));
     border: 1px solid var(--line); border-radius: 20px; padding: 38px 34px 34px;
-    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
   }
   .card .eyebrow { text-align: center; margin-bottom: 8px; }
   .card h2 { margin: 0 0 8px; font-size: 44px; line-height: 1.04; letter-spacing: -0.01em; }

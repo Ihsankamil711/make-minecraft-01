@@ -1,28 +1,47 @@
-// FALLUP's tuning and palette in one place: the voxel grid, the two floating islands, the player's
-// body, and every block's name, look and behaviour. Lengths are in blocks, times in seconds, and
-// +Y points up. Gravity is a sign carried by the player: -1 pulls down, +1 pulls up.
+// Every fixed number and every block kind in FALLUP, kept in one file so a run can be reasoned about
+// without reading the systems that use it. Lengths are in blocks, time is in seconds and +Y is up.
+// Gravity is not a constant here: the miner carries it as a sign, -1 pulling down and +1 pulling up,
+// and that one bent rule is what the rest of the game is built around.
 
-/** The fixed simulation step, in seconds. */
+/** The simulation advances in fixed steps of this length, however fast the display paints. */
 export const STEP = 1 / 60;
-/** The voxel world: cells [0, width) x [0, height) x [0, depth), meshed in 16-cube chunks. */
+
+/** The voxel volume: a cube of cells, meshed in chunks of 16. */
 export const WORLD = { width: 64, height: 64, depth: 64, chunk: 16 };
 
-/** How far the miner can reach, in blocks. */
+/** Blocks the miner's aim ray reaches, from the eye outward. */
 export const REACH = 6;
-/** How many Sunshards a run hides, split between the quarry and the Hollow Sky. */
+
+/** Sunshards hidden in a fresh quarry: three below, four on the Hollow Sky. */
 export const SHARDS = 7;
 
-/** The lower quarry: a ragged island whose roots hide the Mirrorstrata. */
+/** The lower island's footprint: centre, radii, grassy surface and rooted bottom. */
 export const QUARRY = { cx: 32, cz: 32, rx: 24, rz: 22, surface: 20, bottom: 13 };
-/** The Hollow Sky: an upside-down island overhead, walked on its flat underside. */
+
+/** The inverted island overhead: its flat walkable underside sits at `floor`. */
 export const SKY = { cx: 33, cz: 31, rx: 28, rz: 26, floor: 41, top: 50 };
-/** The first-person body: a square column, with the eye set toward its head. */
-export const PLAYER = { halfWidth: 0.34, halfHeight: 0.9, eye: 0.72, speed: 5.4, jump: 8.2, gravity: 26, terminal: 34 };
-/** Where a fresh quarry starts the miner. */
+
+/** The miner's body, a square column with an eye near the top of its head. */
+export const PLAYER = {
+  halfWidth: 0.34,
+  halfHeight: 0.9,
+  eye: 0.72,
+  speed: 5.4,
+  jump: 8.2,
+  gravity: 26,
+  terminal: 34,
+};
+
+/** A fresh run drops the miner here, in the middle of the quarry's turf. */
 export const SPAWN = { x: 32.5, z: 32.5 };
-/** Mouse look, in radians per pixel of pointer motion. */
+
+/** Pointer motion, in radians of look per pixel of mouse travel. */
 export const LOOK_SENSITIVITY = 0.0022;
 
+/** The best clock a browser has kept, under this local-storage key. */
+export const BEST_KEY = 'fallup-best-time';
+
+/** Block ids. Generation, mining and the hotbar all speak in these. */
 export const AIR = 0;
 export const LOAM = 1;
 export const PEAT = 2;
@@ -36,9 +55,17 @@ export const SKYLOAM = 9;
 export const CLOUDSTONE = 10;
 
 /**
- * Every block kind. `solid` blocks collide; `hazard` blocks end the run when the body touches them;
- * `breakable` blocks can be mined (ANCHOR cannot); `colors` are [top, side, bottom] in sRGB;
- * `glow` blocks are drawn unshaded so they read as lit.
+ * The block table, one row per id, in id order. Fields:
+ *   name       what the HUD and messages call it;
+ *   solid      the body collides with it;
+ *   breakable  the aim ray may mine it;
+ *   hazard     touching it ends the run (Emberflow, the quarry's molten crater);
+ *   render     false only for air, which is drawn as nothing at all;
+ *   yield      the carried block a mined cell becomes, when it differs from itself;
+ *   colors     [top, side, bottom] as sRGB hex, the palette the mesher tints faces with;
+ *   glow       drawn nearly unlit so it reads as a light source.
+ * The palette is deliberately low-saturation stone with two loud exceptions: gold Sunshards and
+ * violet Mirrorstrata, the blocks that carry the goal and the twist.
  */
 export const BLOCKS = [
   { name: 'Air', solid: false, breakable: false, render: false },
@@ -54,10 +81,8 @@ export const BLOCKS = [
   { name: 'Cloudstone', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0xb8c6e4, 0xa6b6d8, 0x8e9dbe] },
 ];
 
-/** The five blocks a miner can put back, in hotbar order (keys 1 to 5). */
+/** The five blocks that go back into the world, in hotbar order (keys 1 to 5). */
 export const HOTBAR = [LOAM, PEAT, SHALE, CHALK, CLOUDSTONE];
-/** What the satchel starts with, before a block is ever mined. */
-export const START_CARRIED = { [LOAM]: 24, [PEAT]: 14, [SHALE]: 10, [CHALK]: 6, [CLOUDSTONE]: 8 };
 
-/** The best time a browser has kept, under this key. */
-export const BEST_KEY = 'fallup-best-time';
+/** The satchel every run starts with, so a builder can work before mining anything. */
+export const START_CARRIED = { [LOAM]: 24, [PEAT]: 14, [SHALE]: 10, [CHALK]: 6, [CLOUDSTONE]: 8 };

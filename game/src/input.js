@@ -1,77 +1,93 @@
-// Keyboard, mouse and pointer lock. Held keys walk; pointer motion looks around once the canvas holds
-// the lock; left click mines, right click builds; 1 to 5 choose a hotbar slot. One-shot presses
-// (confirm, pause, restart) are queued as bit flags and consumed once by the frame loop.
+// Keyboard, mouse and pointer lock, gathered into one small adapter the frame loop polls. Held keys
+// feed movement; pointer motion feeds the look only while the canvas holds the lock; clicks mine and
+// build; digits 1 to 5 choose a hotbar slot. One-shot presses are queued as bit flags, so a key pressed
+// between frames is always seen exactly once.
 import { LOOK_SENSITIVITY } from './config.js';
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_RESTART = 4;
 
-const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
+/** Keys whose browser default (scrolling, page find, tabbing) would fight the game. */
+const SWALLOWED = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'Space',
+]);
+
+const FORWARD_KEYS = ['KeyW', 'ArrowUp'];
+const BACK_KEYS = ['KeyS', 'ArrowDown'];
+const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
+const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 
 export function createInput(canvas) {
   const held = new Set();
-  let actions = 0;
-  let slot = -1;
-  let lookX = 0;
-  let lookY = 0;
-  let dig = false;
-  let place = false;
+  let queued = 0;
+  let chosenSlot = -1;
+  let mouseX = 0;
+  let mouseY = 0;
+  let mine = false;
+  let build = false;
 
-  window.addEventListener('keydown', (event) => {
-    if (MOVE_KEYS.has(event.code)) event.preventDefault();
-    if (event.repeat) {
-      held.add(event.code);
-      return;
-    }
-    if (event.code === 'Enter' || event.code === 'Space') actions |= ACTION_CONFIRM;
-    if (event.code === 'Escape' || event.code === 'KeyP') actions |= ACTION_PAUSE;
-    if (event.code === 'KeyR') actions |= ACTION_RESTART;
-    if (/^Digit[1-5]$/.test(event.code)) slot = Number(event.code.slice(5)) - 1;
+  const isDown = (codes) => codes.some((code) => held.has(code));
+
+  function onKeyDown(event) {
+    if (SWALLOWED.has(event.code)) event.preventDefault();
     held.add(event.code);
-  });
+    if (event.repeat) return;
+    if (event.code === 'Enter' || event.code === 'Space') queued |= ACTION_CONFIRM;
+    if (event.code === 'Escape' || event.code === 'KeyP') queued |= ACTION_PAUSE;
+    if (event.code === 'KeyR') queued |= ACTION_RESTART;
+    if (/^Digit[1-5]$/.test(event.code)) chosenSlot = Number(event.code.slice(5)) - 1;
+  }
+
+  window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', (event) => held.delete(event.code));
   window.addEventListener('blur', () => held.clear());
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button === 0) dig = true;
-    if (event.button === 2) place = true;
+    if (event.button === 0) mine = true;
+    if (event.button === 2) build = true;
   });
+
   document.addEventListener('mousemove', (event) => {
     if (document.pointerLockElement !== canvas) return;
-    lookX += event.movementX;
-    lookY += event.movementY;
+    mouseX += event.movementX;
+    mouseY += event.movementY;
   });
 
   return {
+    /** Movement axes in -1..1 plus whether jump is held, read fresh every step. */
     move() {
-      const forward = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
-      const strafe = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
-      return { forward, strafe, jump: held.has('Space') };
+      return {
+        forward: (isDown(FORWARD_KEYS) ? 1 : 0) - (isDown(BACK_KEYS) ? 1 : 0),
+        strafe: (isDown(RIGHT_KEYS) ? 1 : 0) - (isDown(LEFT_KEYS) ? 1 : 0),
+        jump: held.has('Space'),
+      };
     },
-    /** The pointer motion since the last frame, already scaled to radians. */
+    /** Pointer travel since the last frame, converted to radians of yaw and pitch. */
     takeLook() {
-      const taken = { yaw: -lookX * LOOK_SENSITIVITY, pitch: -lookY * LOOK_SENSITIVITY };
-      lookX = 0;
-      lookY = 0;
-      return taken;
+      const look = { yaw: -mouseX * LOOK_SENSITIVITY, pitch: -mouseY * LOOK_SENSITIVITY };
+      mouseX = 0;
+      mouseY = 0;
+      return look;
     },
     takeClicks() {
-      const taken = { dig, place };
-      dig = false;
-      place = false;
-      return taken;
+      const clicks = { dig: mine, place: build };
+      mine = false;
+      build = false;
+      return clicks;
     },
     takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
+      const actions = queued;
+      queued = 0;
+      return actions;
     },
     takeSlot() {
-      const taken = slot;
-      slot = -1;
-      return taken;
+      const slot = chosenSlot;
+      chosenSlot = -1;
+      return slot;
     },
     clearHeld() {
       held.clear();

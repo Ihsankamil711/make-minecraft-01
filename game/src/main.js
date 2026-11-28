@@ -1,18 +1,19 @@
-// Boot and the one loop: input is read every frame, play advances in fixed 1/60 s steps, events become
-// sound and screen flashes, and the view paints what is there. ?seed=N fixes the world; ?shot=start,
-// play, sky or lost poses a screenshot scene, paints it a few times and sets window.__shotReady.
-import { createGame, MODE } from './game.js';
-import { createHud } from './hud.js';
-import { createInput, ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART } from './input.js';
-import { createRenderer } from './render.js';
+// Boot and the single frame loop. Input is polled once per painted frame, play advances in fixed
+// 1/60 s steps, the events a step raised become sound and screen flashes, and the view paints whatever
+// the world now holds. Query flags: ?seed=N fixes the quarry; ?shot=start|play|sky|lost poses a
+// screenshot scene, paints it a few times and raises window.__shotReady when the frame is final.
 import { createAudio } from './audio.js';
+import { MODE, createGame } from './game.js';
+import { createHud } from './hud.js';
+import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_RESTART, createInput } from './input.js';
+import { createRenderer } from './render.js';
 import { stageShot } from './shots.js';
 import { QUARRY, STEP } from './config.js';
 
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+const shotName = params.get('shot');
+const requestedSeed = Number.parseInt(params.get('seed') ?? '', 10);
+const seed = Number.isInteger(requestedSeed) ? requestedSeed : Math.floor(Math.random() * 4294967296);
 
 const canvas = document.getElementById('game');
 const game = createGame(seed);
@@ -24,11 +25,12 @@ renderer.rebuildAll(game.world);
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+/** The slow, high orbit the title screen watches the two islands from. */
 function titleView(now) {
-  const t = now / 1000;
+  const sway = Math.sin((now / 1000) * 0.1) * 3;
   return {
     orbit: {
-      eye: [QUARRY.cx + 44 + Math.sin(t * 0.1) * 3, 34, QUARRY.cz + 47],
+      eye: [QUARRY.cx + 44 + sway, 34, QUARRY.cz + 47],
       target: [QUARRY.cx, 33, QUARRY.cz],
     },
   };
@@ -39,7 +41,7 @@ function requestLock() {
     const pending = canvas.requestPointerLock?.();
     if (pending && typeof pending.catch === 'function') pending.catch(() => {});
   } catch {
-    // Pointer lock can be refused (an embedded frame, a headless browser): the game still runs.
+    // A refused lock (embedded frame, headless browser) must not stop the game running.
   }
 }
 
@@ -51,134 +53,152 @@ function beginNewRun() {
   requestLock();
 }
 
-function resume() {
+function resumeRun() {
   audio.unlock();
   game.run.mode = MODE.PLAY;
   input.clearHeld();
   requestLock();
 }
 
-function handleEvents() {
+function restartRun() {
+  audio.unlock();
+  game.restart();
+  input.clearHeld();
+  requestLock();
+}
+
+function pauseRun() {
+  game.run.mode = MODE.PAUSED;
+  input.clearHeld();
+}
+
+/** Turn the rules' events into sound and light. */
+function playEvents() {
   for (const event of game.takeEvents()) {
-    if (event.type === 'dig') audio.dig(event.kind);
-    else if (event.type === 'place') audio.place();
-    else if (event.type === 'shard') {
-      audio.shard();
-      game.flash('rgba(255, 209, 102, 0.3)', 0.75);
-    } else if (event.type === 'flip') {
-      audio.flip();
-      game.flash(event.gravity === 1 ? 'rgba(176, 124, 240, 0.42)' : 'rgba(116, 230, 207, 0.36)', 0.9);
-    } else if (event.type === 'win') audio.win();
-    else if (event.type === 'lose') {
-      audio.lose();
-      game.flash('rgba(255, 96, 28, 0.4)', 1);
+    switch (event.type) {
+      case 'dig':
+        audio.dig(event.kind);
+        break;
+      case 'place':
+        audio.place();
+        break;
+      case 'shard':
+        audio.shard();
+        game.flash('rgba(255, 209, 102, 0.3)', 0.75);
+        break;
+      case 'flip':
+        audio.flip();
+        game.flash(event.gravity === 1 ? 'rgba(176, 124, 240, 0.42)' : 'rgba(116, 230, 207, 0.36)', 0.9);
+        break;
+      case 'win':
+        audio.win();
+        break;
+      case 'lose':
+        audio.lose();
+        game.flash('rgba(255, 96, 28, 0.4)', 1);
+        break;
+      default:
+        break;
     }
   }
 }
 
-function runGame() {
+function wireDom() {
   document.getElementById('startButton').addEventListener('click', beginNewRun);
-  document.getElementById('resumeButton').addEventListener('click', resume);
-  document.getElementById('restartButton').addEventListener('click', () => {
-    audio.unlock();
-    game.restart();
-    input.clearHeld();
-    requestLock();
-  });
+  document.getElementById('resumeButton').addEventListener('click', resumeRun);
+  document.getElementById('restartButton').addEventListener('click', restartRun);
+
   canvas.addEventListener('click', () => {
     if (game.run.mode === MODE.PLAY && document.pointerLockElement !== canvas) requestLock();
   });
   window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
   window.addEventListener('keydown', () => audio.unlock(), { once: true });
+
   document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement !== canvas && game.run.mode === MODE.PLAY) {
-      game.run.mode = MODE.PAUSED;
-      input.clearHeld();
-    }
+    if (document.pointerLockElement !== canvas && game.run.mode === MODE.PLAY) pauseRun();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.run.mode === MODE.PLAY) game.run.mode = MODE.PAUSED;
+    if (document.hidden && game.run.mode === MODE.PLAY) pauseRun();
   });
+}
 
-  let last = performance.now();
-  let accumulator = 0;
+function runGame() {
+  wireDom();
+
+  let previous = performance.now();
+  let pendingTime = 0;
 
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min((now - last) / 1000, 0.25);
-    last = now;
+    const dt = Math.min((now - previous) / 1000, 0.25);
+    previous = now;
+
     const actions = input.takeActions();
-    const look = input.takeLook();
+    const pointer = input.takeLook();
 
     if (game.run.mode === MODE.PLAY) {
-      game.look.yaw += look.yaw;
-      game.look.pitch = clamp(game.look.pitch + look.pitch, -1.5, 1.5);
+      game.look.yaw += pointer.yaw;
+      game.look.pitch = clamp(game.look.pitch + pointer.pitch, -1.5, 1.5);
     }
 
     if (actions & ACTION_CONFIRM) {
-      if (game.run.mode === MODE.TITLE) beginNewRun();
-      else if (game.run.mode === MODE.WON || game.run.mode === MODE.LOST) beginNewRun();
-      else if (game.run.mode === MODE.PAUSED) resume();
+      if (game.run.mode === MODE.TITLE || game.run.mode === MODE.WON || game.run.mode === MODE.LOST) beginNewRun();
+      else if (game.run.mode === MODE.PAUSED) resumeRun();
     }
     if (actions & ACTION_PAUSE) {
-      if (game.run.mode === MODE.PLAY) {
-        game.run.mode = MODE.PAUSED;
-        input.clearHeld();
-      } else if (game.run.mode === MODE.PAUSED) resume();
+      if (game.run.mode === MODE.PLAY) pauseRun();
+      else if (game.run.mode === MODE.PAUSED) resumeRun();
     }
-    if (actions & ACTION_RESTART && game.run.mode !== MODE.TITLE) {
-      audio.unlock();
-      game.restart();
-      input.clearHeld();
-      requestLock();
-    }
+    if (actions & ACTION_RESTART && game.run.mode !== MODE.TITLE) restartRun();
 
     if (game.run.mode === MODE.PLAY) {
-      accumulator = Math.min(accumulator + dt, 0.2);
+      pendingTime = Math.min(pendingTime + dt, 0.2);
       const clicks = input.takeClicks();
       const slot = input.takeSlot();
-      let first = true;
-      while (accumulator >= STEP) {
+      let firstStep = true;
+      while (pendingTime >= STEP) {
         const move = input.move();
         game.step(STEP, {
           move: { forward: move.forward, strafe: move.strafe },
           jump: move.jump,
-          clicks: first ? clicks : { dig: false, place: false },
-          slot: first ? slot : -1,
+          clicks: firstStep ? clicks : { dig: false, place: false },
+          slot: firstStep ? slot : -1,
         });
-        first = false;
-        accumulator -= STEP;
+        firstStep = false;
+        pendingTime -= STEP;
       }
     } else {
-      accumulator = 0;
+      pendingTime = 0;
+      // Drain input the paused or ended game will not read, so it cannot fire on resume.
       input.takeClicks();
       input.takeSlot();
     }
 
-    handleEvents();
+    playEvents();
     renderer.syncDirty(game.world);
     hud.update(game);
-    const view = game.run.mode === MODE.TITLE ? titleView(now) : undefined;
-    renderer.render(game, view);
+    renderer.render(game, game.run.mode === MODE.TITLE ? titleView(now) : null);
   }
 
   requestAnimationFrame(frame);
 }
 
-if (shot) {
-  const view = stageShot(shot, game);
+/** Stage a screenshot: pose the real game, paint a handful of frames, then announce readiness. */
+function stageAndPaint(name) {
+  const view = stageShot(name, game);
   renderer.syncDirty(game.world);
   hud.update(game);
-  let frames = 0;
+  let painted = 0;
   function paint() {
     renderer.syncDirty(game.world);
     renderer.render(game, view);
     hud.update(game);
-    frames += 1;
-    if (frames < 4) requestAnimationFrame(paint);
+    painted += 1;
+    if (painted < 4) requestAnimationFrame(paint);
     else window.__shotReady = true;
   }
   requestAnimationFrame(paint);
-} else {
-  runGame();
 }
+
+if (shotName) stageAndPaint(shotName);
+else runGame();

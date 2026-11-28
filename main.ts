@@ -1,42 +1,88 @@
-// A working make-minecraft-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Pocket Quarry, a
-// plain 2D canvas block sandbox: dig down through the ground, place blocks and bring up six gems, with
-// one plain twist (sand falls when nothing holds it up), a title screen, a gem count and a clock, lava
-// to lose in and a restart, flat colours and no sound. Build your own voxel sandbox with a twist (2D or
-// 3D, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// FALLUP's hand-in program (Node 22, standard library only). It copies the game and its screenshots
+// beside this file into the output directory, checks the result against the scorer's caps, and writes
+// dossier.json with the vendored make.fun library. `/output` is the grader's directory; outside it,
+// MAKEFUN_OUTPUT_DIR stands in:
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+//
+// The game itself is plain static files under game/ and needs no build step: game/index.html plus its
+// ES modules, three.js vendored under game/vendor, no network request of any kind.
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+/** The caps the scorer applies to an entry's output; the dossier call needs the same numbers. */
+const CAPS = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+const MIN_SCREENSHOTS = 3;
+/** The dossier itself has its own ceiling in the gate, separate from the source text it carries. */
+const DOSSIER_MAX_BYTES = 1572864;
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+const repoRoot = fileURLToPath(new URL('.', import.meta.url));
+const outputRoot = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-    game_path_max_bytes: 1000,
-  }),
-);
+const gameSource = join(repoRoot, 'game');
+const shotSource = join(repoRoot, 'screenshots');
+const gameTarget = join(outputRoot, 'game');
+const shotTarget = join(outputRoot, 'screenshots');
+
+if (!existsSync(gameSource)) throw new Error(`no game/ directory beside main.ts (${repoRoot})`);
+
+// A stale copy would leave files behind that this run no longer ships, so start clean.
+mkdirSync(outputRoot, { recursive: true });
+rmSync(gameTarget, { recursive: true, force: true });
+rmSync(shotTarget, { recursive: true, force: true });
+cpSync(gameSource, gameTarget, { recursive: true });
+
+if (!existsSync(join(gameTarget, 'index.html'))) throw new Error('game/index.html is missing from the copy');
+if (existsSync(shotSource)) cpSync(shotSource, shotTarget, { recursive: true });
+mkdirSync(shotTarget, { recursive: true });
+
+/** Count the files and bytes copied into `game/`, so a runaway build is visible before the gate sees it. */
+function measureGame() {
+  let files = 0;
+  let bytes = 0;
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) {
+        files += 1;
+        bytes += statSync(path).size;
+      }
+    }
+  };
+  walk(gameTarget);
+  return { files, bytes };
+}
+
+const shots = readdirSync(shotTarget).filter((name) => /\.(png|jpe?g)$/i.test(name) && !name.startsWith('.'));
+if (shots.length < MIN_SCREENSHOTS || shots.length > CAPS.screenshots.max) {
+  throw new Error(`screenshots/ holds ${shots.length} images; the gate wants 3 or 4`);
+}
+for (const name of shots) {
+  const bytes = statSync(join(shotTarget, name)).size;
+  if (bytes > CAPS.screenshots.max_bytes) throw new Error(`${name} is ${bytes} bytes, over the 256 KiB cap`);
+}
+
+const copied = measureGame();
+if (copied.files > CAPS.game_max_files) throw new Error(`game/ holds ${copied.files} files, over the cap`);
+if (copied.bytes > CAPS.game_max_bytes) throw new Error(`game/ holds ${copied.bytes} bytes, over the cap`);
+
+const dossier = buildDossier(outputRoot, CAPS);
+const dossierBytes = Buffer.byteLength(dossier, 'utf8');
+if (dossierBytes > DOSSIER_MAX_BYTES) {
+  throw new Error(`dossier.json is ${dossierBytes} bytes, over the 1.5 MiB cap: split a source file or trim screenshots`);
+}
+writeFileSync(join(outputRoot, 'dossier.json'), dossier);
+
+console.log(`FALLUP handed in from ${repoRoot}`);
+console.log(`  game/: ${copied.files} files, ${(copied.bytes / 1024).toFixed(1)} KiB`);
+console.log(`  screenshots/: ${shots.join(', ')}`);
+console.log(`  dossier: ${dossierBytes} bytes -> ${join(outputRoot, 'dossier.json')}`);
