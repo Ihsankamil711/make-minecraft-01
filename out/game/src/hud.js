@@ -3,6 +3,7 @@
 // state and writes the page; it never changes the game.
 import { BLOCKS, HOTBAR } from './config.js';
 import { MODE } from './game.js';
+import { tileDataURL } from './textures.js';
 
 const sideColor = (id) => `#${BLOCKS[id].colors[1].toString(16).padStart(6, '0')}`;
 
@@ -35,7 +36,7 @@ export function createHud() {
 
   let pipTotal = 0;
 
-  /** The five hotbar slots, built once: key hint, colour swatch and a live count. */
+  /** The five hotbar slots, built once: key hint, painted side-texture swatch and a live count. */
   const slots = HOTBAR.map((id, index) => {
     const slot = document.createElement('div');
     slot.className = 'slot';
@@ -45,6 +46,8 @@ export function createHud() {
     const swatch = document.createElement('div');
     swatch.className = 'swatch';
     swatch.style.background = sideColor(id);
+    swatch.style.backgroundImage = `url("${tileDataURL(id, 1)}")`;
+    swatch.title = BLOCKS[id].name;
     const count = document.createElement('span');
     count.className = 'count';
     slot.append(key, swatch, count);

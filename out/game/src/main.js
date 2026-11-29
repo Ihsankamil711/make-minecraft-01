@@ -85,6 +85,14 @@ function playEvents() {
     switch (event.type) {
       case 'dig':
         audio.dig(event.kind);
+        renderer.burst(
+          { x: event.x + 0.5, y: event.y + 0.5, z: event.z + 0.5 },
+          event.color,
+          { count: 16, speed: 3.6, life: 0.75, gravity: -16, size: 0.11 },
+        );
+        break;
+      case 'chip':
+        audio.chip(event.stage);
         break;
       case 'place':
         audio.place();
@@ -92,10 +100,20 @@ function playEvents() {
       case 'shard':
         audio.shard();
         game.flash('rgba(255, 209, 102, 0.3)', 0.75);
+        renderer.burst(
+          { x: event.x + 0.5, y: event.y + 0.5, z: event.z + 0.5 },
+          0xffd166,
+          { count: 28, speed: 4.4, life: 1.1, gravity: -2, size: 0.15, additive: true },
+        );
         break;
       case 'flip':
         audio.flip();
         game.flash(event.gravity === 1 ? 'rgba(176, 124, 240, 0.42)' : 'rgba(116, 230, 207, 0.36)', 0.9);
+        renderer.burst(
+          { x: event.x, y: event.y, z: event.z },
+          event.gravity === 1 ? 0xb07cf0 : 0x74e6cf,
+          { count: 30, speed: 2.5, life: 1.0, gravity: 0, size: 0.22, additive: true },
+        );
         break;
       case 'win':
         audio.win();
@@ -155,6 +173,7 @@ function runGame() {
 
     const actions = input.takeActions();
     const pointer = input.takeLook();
+    document.body.classList.toggle('digging', input.isDigging());
 
     if (game.run.mode === MODE.PLAY) {
       game.look.yaw += pointer.yaw;

@@ -14,6 +14,14 @@ export function createRandom(seed) {
 }
 
 /**
+ * A second stream decorrelated from `seed`, for decoration that must not move the main draw order.
+ * Landmarks use this so a shrine never shifts where the Sunshards were already buried.
+ */
+export function createSaltRandom(seed, salt) {
+  return createRandom((seed ^ Math.imul(salt | 0, 0x9e3779b1)) | 0);
+}
+
+/**
  * Bilinear value noise over the x/z plane, 32 lattice cells on a side and wrapping at the edges. The
  * caller only ever sees a smooth 0..1 value from `noise(x, z)`, never the lattice underneath, so the
  * terrain code stays readable and the wrapping hides where the pattern repeats.

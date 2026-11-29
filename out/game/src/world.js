@@ -7,10 +7,10 @@
 // Generation is a fixed recipe: the shore noise, the banding, the scattered spires, shards, mirrors
 // and drifting rocks all draw from one seeded stream in a fixed order, so a seed is a place.
 import {
-  AIR, ANCHOR, BLOCKS, CHALK, CLOUDSTONE, EMBER, LOAM, MIRROR, PEAT, QUARRY, SHALE, SKY, SKYLOAM,
-  SUNSHARD, WORLD,
+  AIR, ANCHOR, BLOCKS, CHALK, CLOUDSTONE, CRYSTAL, DEADWOOD, EMBER, LOAM, MIRROR, PEAT, QUARRY,
+  SHALE, SKY, SKYLOAM, SUNSHARD, WORLD,
 } from './config.js';
-import { createNoise, createRandom } from './random.js';
+import { createNoise, createRandom, createSaltRandom } from './random.js';
 
 const chunkKey = (cx, cy, cz) => `${cx},${cy},${cz}`;
 
@@ -23,6 +23,9 @@ const RETURN_MIRROR_ANGLES = [1.1, 2.65, 4.3];
 const EMBER_OFFSET = { dx: 10, dz: -8 };
 const EMBER_RADIUS = 3.6;
 
+/** The Sunshard shrine sits west of the crater, clear of the three buried lower shards. */
+const SHRINE = { angle: 1.55, radius: 0.52 };
+
 export function createWorld(seed) {
   const W = WORLD.width;
   const H = WORLD.height;
@@ -34,10 +37,12 @@ export function createWorld(seed) {
 
   const cells = new Uint8Array(W * H * D);
   const dirtyChunks = new Set();
-  const state = { seed, shards: [], ember: { x: 0, z: 0 }, mirror: 0 };
+  const state = { seed, shards: [], crystals: [], shrine: null, ember: { x: 0, z: 0 }, mirror: 0 };
 
   let random = createRandom(seed);
   let noise = createNoise(random);
+  // Decoration draws from its own stream, so a shrine never shifts the buried Sunshards.
+  let decor = createSaltRandom(seed, 0x51a7);
 
   const cellIndex = (x, y, z) => (y * D + z) * W + x;
   const inside = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
@@ -49,6 +54,15 @@ export function createWorld(seed) {
   /** Write a cell during generation, without notifying the mesher. */
   function put(x, y, z, id) {
     if (inside(x, y, z)) cells[cellIndex(x, y, z)] = id;
+  }
+
+  /** Place decoration, but never on top of a Sunshard, return mirror, anchor or the Emberflow. */
+  function putDecor(x, y, z, id) {
+    if (!inside(x, y, z)) return false;
+    const current = cells[cellIndex(x, y, z)];
+    if (current === SUNSHARD || current === MIRROR || current === ANCHOR || current === EMBER) return false;
+    cells[cellIndex(x, y, z)] = id;
+    return true;
   }
 
   /** Mark a cell's chunk for rebuild, plus any chunk across a face on a chunk border. */
@@ -230,6 +244,145 @@ export function createWorld(seed) {
     }
   }
 
+  /**
+   * A small chalk arch on a levelled courtyard, with a two-cell glowcrystal at its heart. The shrine
+   * is the quarry's landmark: something to walk toward, and a light that reads across the bowl.
+   */
+  function buildShrine() {
+    const x = Math.round(QUARRY.cx + Math.cos(SHRINE.angle) * QUARRY.rx * SHRINE.radius);
+    const z = Math.round(QUARRY.cz + Math.sin(SHRINE.angle) * QUARRY.rz * SHRINE.radius);
+    let flat = -1;
+    for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dz = -2; dz <= 2; dz += 1) {
+        flat = Math.max(flat, surfaceAt(x + dx, z + dz));
+      }
+    }
+    if (flat < 0) return;
+    const ground = flat + 1;
+
+    // Level a small five-by-five courtyard, filling dips and clearing the air above it.
+    for (let dx = -2; dx <= 2; dx += 1) {
+      for (let dz = -2; dz <= 2; dz += 1) {
+        const top = surfaceAt(x + dx, z + dz);
+        for (let y = Math.max(0, top); y < flat; y += 1) putDecor(x + dx, y, z + dz, SHALE);
+        putDecor(x + dx, flat, z + dz, CHALK);
+        for (let y = ground; y <= ground + 5; y += 1) {
+          if (get(x + dx, y, z + dz) !== SUNSHARD) putDecor(x + dx, y, z + dz, AIR);
+        }
+      }
+    }
+
+    // Two pale pillars, a dark lintel, and a capstone: a door with nothing behind it but sky.
+    for (let y = ground; y <= ground + 2; y += 1) {
+      putDecor(x - 2, y, z, CHALK);
+      putDecor(x + 2, y, z, CHALK);
+    }
+    for (let dx = -2; dx <= 2; dx += 1) putDecor(x + dx, ground + 3, z, SHALE);
+    putDecor(x, ground + 4, z, CHALK);
+
+    // Pedestal and crystal.
+    putDecor(x, ground, z, SHALE);
+    putDecor(x, ground + 1, z, CRYSTAL);
+    putDecor(x, ground + 2, z, CRYSTAL);
+    state.shrine = { x, y: ground + 1, z };
+    state.crystals.push([x, ground + 1, z], [x, ground + 2, z]);
+  }
+
+  /** Loose glowcrystal clusters on the quarry floor, each a short spire with a spur or two. */
+  function scatterCrystals(count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = decor() * Math.PI * 2;
+      const reach = 0.24 + decor() * 0.54;
+      const x = Math.round(QUARRY.cx + Math.cos(angle) * QUARRY.rx * reach);
+      const z = Math.round(QUARRY.cz + Math.sin(angle) * QUARRY.rz * reach);
+      if (state.shrine && Math.hypot(x - state.shrine.x, z - state.shrine.z) < 5) continue;
+      const base = surfaceAt(x, z);
+      if (base < 0 || base > 26) continue;
+      const tall = 1 + Math.floor(decor() * 3);
+      let lifted = 0;
+      for (let step = 1; step <= tall; step += 1) {
+        if (!putDecor(x, base + step, z, CRYSTAL)) break;
+        lifted = step;
+      }
+      if (lifted === 0) continue;
+      state.crystals.push([x, base + lifted, z]);
+      const arm = decor() < 0.5 ? -1 : 1;
+      if (decor() < 0.75) putDecor(x + arm, base + 1, z, CRYSTAL);
+      if (decor() < 0.45) putDecor(x, base + 1, z + arm, CRYSTAL);
+    }
+  }
+
+  /** Small shale and chalk boulders, so the quarry floor is broken ground, not a lawn. */
+  function scatterRocks(count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = decor() * Math.PI * 2;
+      const reach = 0.16 + decor() * 0.72;
+      const x = Math.round(QUARRY.cx + Math.cos(angle) * QUARRY.rx * reach);
+      const z = Math.round(QUARRY.cz + Math.sin(angle) * QUARRY.rz * reach);
+      if (state.shrine && Math.hypot(x - state.shrine.x, z - state.shrine.z) < 4) continue;
+      const base = surfaceAt(x, z);
+      if (base < 0) continue;
+      const spread = decor() < 0.35 ? 1 : 0;
+      for (let dx = -spread; dx <= spread; dx += 1) {
+        for (let dz = -spread; dz <= spread; dz += 1) {
+          if (Math.hypot(dx, dz) > spread + 0.2) continue;
+          if (decor() < 0.2) continue;
+          const id = decor() < 0.65 ? SHALE : CHALK;
+          putDecor(x + dx, base + 1, z + dz, id);
+          if (spread === 0 && decor() < 0.4) putDecor(x + dx, base + 2, z + dz, id);
+        }
+      }
+    }
+  }
+
+  /** Bare, branching deadwood: enough silhouette to make the quarry read as a place, not a bowl. */
+  function plantDeadTrees(count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = decor() * Math.PI * 2;
+      const reach = 0.2 + decor() * 0.55;
+      const x = Math.round(QUARRY.cx + Math.cos(angle) * QUARRY.rx * reach);
+      const z = Math.round(QUARRY.cz + Math.sin(angle) * QUARRY.rz * reach);
+      if (state.shrine && Math.hypot(x - state.shrine.x, z - state.shrine.z) < 5) continue;
+      const base = surfaceAt(x, z);
+      if (base < 0 || base > 26) continue;
+      const height = 3 + Math.floor(decor() * 3);
+      let grown = 0;
+      for (let step = 1; step <= height; step += 1) {
+        if (!putDecor(x, base + step, z, DEADWOOD)) break;
+        grown = step;
+      }
+      if (grown < 2) continue;
+      const arms = 2 + Math.floor(decor() * 2);
+      const cardinals = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let arm = 0; arm < arms; arm += 1) {
+        const [dx, dz] = cardinals[Math.floor(decor() * 4)];
+        const length = 1 + Math.floor(decor() * 2);
+        for (let step = 1; step <= length; step += 1) {
+          putDecor(x + dx * step, base + grown - 1 + (step - 1), z + dz * step, DEADWOOD);
+        }
+      }
+    }
+  }
+
+  /** Crystal teeth hanging from the Hollow Sky's underside, catching the starlight. */
+  function scatterSkyCrystals(count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = decor() * Math.PI * 2;
+      const reach = 0.3 + decor() * 0.48;
+      const x = Math.round(SKY.cx + Math.cos(angle) * SKY.rx * reach);
+      const z = Math.round(SKY.cz + Math.sin(angle) * SKY.rz * reach);
+      const floor = undersideAt(x, z);
+      if (floor < 0) continue;
+      const length = 1 + Math.floor(decor() * 3);
+      let grown = 0;
+      for (let step = 1; step <= length; step += 1) {
+        if (!putDecor(x, floor - step, z, CRYSTAL)) break;
+        grown = step;
+      }
+      if (grown > 0) state.crystals.push([x, floor - grown, z]);
+    }
+  }
+
   /** Empty the grid and build a fresh world from `nextSeed`. */
   function generate(nextSeed = state.seed) {
     state.seed = nextSeed;
@@ -237,8 +390,11 @@ export function createWorld(seed) {
     noise = createNoise(random);
     cells.fill(AIR);
     state.shards.length = 0;
+    state.crystals.length = 0;
+    state.shrine = null;
     state.mirror = 0;
     dirtyChunks.clear();
+    decor = createSaltRandom(nextSeed, 0x51a7);
 
     buildQuarry();
 
@@ -247,6 +403,12 @@ export function createWorld(seed) {
 
     raiseSpires(9);
     buryShards(LOWER_SHARD_ANGLES, QUARRY, 0.62, false);
+
+    // Landmarks fill the quarry after the shards are buried, so they never move a Sunshard.
+    buildShrine();
+    scatterCrystals(8);
+    scatterRocks(16);
+    plantDeadTrees(9);
 
     buildSky();
     buryShards(SKY_SHARD_ANGLES, SKY, 0.58, true);
@@ -261,6 +423,7 @@ export function createWorld(seed) {
 
     hangStalactites(7);
     driftRocks(10);
+    scatterSkyCrystals(4);
 
     for (let cy = 0; cy < CHUNKS_Y; cy += 1) {
       for (let cz = 0; cz < CHUNKS_Z; cz += 1) {

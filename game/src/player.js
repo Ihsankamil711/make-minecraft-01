@@ -19,6 +19,9 @@ export function createPlayer(world) {
     grounded: false,
     yaw: 0,
     pitch: 0,
+    // View-only motion cues: the camera reads these, the collision body never does.
+    bob: 0,
+    impact: 0,
   };
 
   /** Would the body's box sit inside solid ground at this spot? */
@@ -50,6 +53,8 @@ export function createPlayer(world) {
     body.vy = 0;
     body.vz = 0;
     body.gravity = gravity;
+    body.bob = 0;
+    body.impact = 0;
   }
 
   /** Clear the body and place its feet on the quarry's turf, facing out over the island. */
@@ -74,6 +79,7 @@ export function createPlayer(world) {
     body.gravity = -body.gravity;
     body.vy = 0;
     body.grounded = false;
+    body.impact = 0.7;
   }
 
   /**
@@ -81,6 +87,7 @@ export function createPlayer(world) {
    * body's yaw. Up here in inverted gravity the strafe axis is mirrored, so A and D swap sides.
    */
   function step(dt, move) {
+    const wasGrounded = body.grounded;
     const sin = Math.sin(body.yaw);
     const cos = Math.cos(body.yaw);
     const strafe = body.gravity === 1 ? -move.strafe : move.strafe;
@@ -93,6 +100,8 @@ export function createPlayer(world) {
     }
     body.vx = dx * PLAYER.speed;
     body.vz = dz * PLAYER.speed;
+    body.bob += Math.hypot(body.vx, body.vz) * dt;
+    body.impact = Math.max(0, body.impact - dt * 3.4);
 
     if (move.jump && body.grounded) {
       body.vy = -body.gravity * PLAYER.jump;
@@ -118,6 +127,7 @@ export function createPlayer(world) {
     } else {
       if (body.vy * body.gravity > 0) {
         body.grounded = true;
+        if (!wasGrounded) body.impact = Math.min(1, Math.abs(body.vy) / PLAYER.terminal + 0.2);
         body.y = body.gravity === -1
           ? Math.floor(nextY - PLAYER.halfHeight) + 1 + PLAYER.halfHeight
           : Math.floor(nextY + PLAYER.halfHeight) - PLAYER.halfHeight;

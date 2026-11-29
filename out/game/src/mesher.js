@@ -1,25 +1,26 @@
 // Voxel meshing: each 16-cube chunk becomes one merged geometry holding only the faces a player can
-// actually see. Every face takes its block's top, side or bottom colour, is shaded by which way it
-// points and wobbled per block, so an unlit palette still reads as solid ground. Emberflow is meshed
-// like a liquid: only the faces it shows to open air survive.
+// actually see. Every face takes its block's top, side or bottom texture tile and its palette tint,
+// is shaded by which way it points and wobbled per block, so an unlit palette still reads as solid
+// ground. Emberflow is meshed like a liquid: only the faces it shows to open air survive.
 import * as THREE from '../vendor/three.module.min.js';
 import { AIR, BLOCKS, EMBER, WORLD } from './config.js';
+import { TILE_COLS, TILE_ROWS, tileSlot } from './textures.js';
 
 const CHUNK = WORLD.chunk;
 
 /**
  * The six cube faces. `normal` is the neighbour offset, `quad` the four corners counter-clockwise as
- * seen from outside, `light` how much of the sky that direction keeps, and `swatch` which of a
- * block's three colours the face uses (0 top, 1 side, 2 bottom). The order matters: the grain hash
- * and the triangle order both follow this list.
+ * seen from outside, `uv` where those corners land in the face tile, `light` how much of the sky
+ * that direction keeps, and `swatch` which of a block's three tiles the face uses (0 top, 1 side,
+ * 2 bottom). The order matters: the grain hash and the triangle order both follow this list.
  */
 const CUBE_FACES = [
-  { normal: [1, 0, 0], light: 0.88, swatch: 1, quad: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]] },
-  { normal: [-1, 0, 0], light: 0.76, swatch: 1, quad: [[0, 0, 1], [0, 0, 0], [0, 1, 0], [0, 1, 1]] },
-  { normal: [0, 1, 0], light: 1.0, swatch: 0, quad: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] },
-  { normal: [0, -1, 0], light: 0.68, swatch: 2, quad: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
-  { normal: [0, 0, 1], light: 0.94, swatch: 1, quad: [[1, 0, 1], [0, 0, 1], [0, 1, 1], [1, 1, 1]] },
-  { normal: [0, 0, -1], light: 0.7, swatch: 1, quad: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] },
+  { normal: [1, 0, 0], light: 0.88, swatch: 1, quad: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+  { normal: [-1, 0, 0], light: 0.76, swatch: 1, quad: [[0, 0, 1], [0, 0, 0], [0, 1, 0], [0, 1, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+  { normal: [0, 1, 0], light: 1.0, swatch: 0, quad: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], uv: [[0, 0], [0, 1], [1, 1], [1, 0]] },
+  { normal: [0, -1, 0], light: 0.68, swatch: 2, quad: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+  { normal: [0, 0, 1], light: 0.94, swatch: 1, quad: [[1, 0, 1], [0, 0, 1], [0, 1, 1], [1, 1, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
+  { normal: [0, 0, -1], light: 0.7, swatch: 1, quad: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]] },
 ];
 
 /**
@@ -50,6 +51,7 @@ function hidesFace(neighbourId, liquid) {
 export function buildChunkGeometry(world, cx, cy, cz) {
   const positions = [];
   const tints = [];
+  const uvs = [];
   const colour = new THREE.Color();
   const startX = cx * CHUNK;
   const startY = cy * CHUNK;
@@ -79,11 +81,23 @@ export function buildChunkGeometry(world, cx, cy, cz) {
           const g = colour.g;
           const b = colour.b;
 
+          // The tile this face samples, in atlas UV space; CanvasTexture's flipY puts row 0 at v=1.
+          const { col, row } = tileSlot(id, face.swatch);
+          const u0 = col / TILE_COLS;
+          const u1 = (col + 1) / TILE_COLS;
+          const v0 = 1 - (row + 1) / TILE_ROWS;
+          const v1 = 1 - row / TILE_ROWS;
+
           const [a, c2, c3, d] = face.quad;
+          const [ua, va, ub, vb, uc, vc, ud, vd] = face.uv.flat();
+          const corners = [a, c2, c3, a, c3, d];
+          const faceUvs = [[ua, va], [ub, vb], [uc, vc], [ua, va], [uc, vc], [ud, vd]];
           // Two triangles, wound the same way around the quad's four corners.
-          for (const corner of [a, c2, c3, a, c3, d]) {
+          for (let i = 0; i < corners.length; i += 1) {
+            const corner = corners[i];
             positions.push(x + corner[0], y + corner[1], z + corner[2]);
             tints.push(r, g, b);
+            uvs.push(u0 + faceUvs[i][0] * (u1 - u0), v0 + faceUvs[i][1] * (v1 - v0));
           }
         }
       }
@@ -94,6 +108,7 @@ export function buildChunkGeometry(world, cx, cy, cz) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.computeBoundingSphere();
   return geometry;
 }

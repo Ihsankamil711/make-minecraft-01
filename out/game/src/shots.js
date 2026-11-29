@@ -1,6 +1,6 @@
 // The four staged screenshot scenes behind ?shot=start|play|sky|lost. Each one uses the real world and
-// the real rules, then poses miner, camera and state at a moment worth a still: the title orbit, a
-// quarry floor mid-run, the Hollow Sky walked in inverted gravity, and the Emberflow failure card.
+// the real rules, then poses miner, camera and state at a moment worth a still: the title orbit, the
+// Sunshard shrine mid-mine, the Hollow Sky walked in inverted gravity, and the Emberflow failure card.
 import { MODE } from './game.js';
 import { QUARRY, SKY, SUNSHARD } from './config.js';
 
@@ -22,15 +22,46 @@ function holdMessage(game, text) {
 }
 
 const SCENES = {
-  /** A quarry floor with two shards banked, the crater's glow in the distance. */
+  /** The title orbit, close enough to read the shrine and the Hollow Sky in one frame. */
+  start() {
+    return {
+      orbit: {
+        eye: [QUARRY.cx + 40, 33, QUARRY.cz + 44],
+        target: [QUARRY.cx + 1, 31, QUARRY.cz],
+      },
+    };
+  },
+
+  /** The shrine arch mid-mine, with two shards banked and cracks showing on the crystal. */
   play(game) {
     game.start();
-    game.player.spawn(QUARRY.cx + 6.5, QUARRY.cz + 11.5);
+    const shrine = game.world.state.shrine;
+    game.player.spawn(
+      shrine ? shrine.x + 4 : QUARRY.cx + 6.5,
+      shrine ? shrine.z + 3 : QUARRY.cz + 11.5,
+    );
     game.stageShards(2);
     game.run.time = 83;
-    holdMessage(game, 'Sunshard 3 of 7 — the Emberflow is east');
-    aimAt(game.look, game.player.eye(), { x: QUARRY.cx + 11, y: 21, z: QUARRY.cz - 7 });
+    holdMessage(game, 'The Sunshard shrine — cracks show before a block gives');
+    aimAt(
+      game.look,
+      game.player.eye(),
+      shrine
+        ? { x: shrine.x + 0.5, y: shrine.y + 0.5, z: shrine.z + 0.5 }
+        : { x: QUARRY.cx + 6, y: 22, z: QUARRY.cz + 4 },
+    );
     game.updateAim();
+    const aim = game.run.aim;
+    if (aim) {
+      game.run.mining = {
+        key: `${aim.x},${aim.y},${aim.z}`,
+        x: aim.x,
+        y: aim.y,
+        z: aim.z,
+        progress: 0.68,
+        stage: 2,
+      };
+    }
     return null;
   },
 
@@ -41,7 +72,7 @@ const SCENES = {
     game.run.gravity = 1;
     game.stageShards(5);
     game.run.time = 146;
-    holdMessage(game, 'GRAVITY UP — A / D mirrored, the ceiling is the floor');
+    holdMessage(game, 'GRAVITY UP — stars above the Hollow Sky, A / D mirrored');
     const live = ([x, y, z]) => x > SKY.cx && z < SKY.cz + 10 && game.world.get(x, y, z) === SUNSHARD;
     const shard = game.world.state.shards.find(live);
     const target = shard

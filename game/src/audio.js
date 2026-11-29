@@ -82,11 +82,17 @@ export function createAudio() {
 
   return {
     unlock,
-    /** A mined block: soft earth, harder stone, a thin ring for cloudstone. */
+    /** A mined block: soft earth, harder stone, wood, a glassy ring for cloudstone or crystal. */
     dig(kind = 'stone') {
-      const base = kind === 'cloud' ? 240 : kind === 'loam' ? 150 : 110;
+      const base = kind === 'crystal' ? 430 : kind === 'cloud' ? 240 : kind === 'wood' ? 185
+        : kind === 'loam' ? 150 : 110;
       burst({ duration: 0.1, level: 0.14, cutoff: base * 8 });
-      note({ from: base, to: base * 0.55, duration: 0.09, wave: 'triangle', level: 0.08 });
+      note({ from: base, to: base * 0.55, duration: 0.09, wave: kind === 'crystal' ? 'sine' : 'triangle', level: 0.08 });
+    },
+    /** One tap of the pick while a block cracks: quieter with each stage. */
+    chip(stage = 0) {
+      note({ from: 360 + stage * 80, to: 300 + stage * 60, duration: 0.045, wave: 'square', level: 0.025 });
+      burst({ duration: 0.04, level: 0.025, cutoff: 1500 + stage * 200 });
     },
     /** A block set down: a short square thunk with a breath of dust. */
     place() {

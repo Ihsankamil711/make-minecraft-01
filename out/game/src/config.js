@@ -16,6 +16,8 @@ export const EMBER = 7;
 export const ANCHOR = 8;
 export const SKYLOAM = 9;
 export const CLOUDSTONE = 10;
+export const CRYSTAL = 11;
+export const DEADWOOD = 12;
 
 /**
  * One row per block id, in id order. Fields:
@@ -42,6 +44,8 @@ export const BLOCKS = [
   { name: 'Anchorstone', solid: true, breakable: false, colors: [0x332c40, 0x282230, 0x1d1924] },
   { name: 'Sky Loam', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0x86e6cf, 0x4c6c86, 0x74dcc6] },
   { name: 'Cloudstone', solid: true, breakable: true, yield: CLOUDSTONE, colors: [0xb8c6e4, 0xa6b6d8, 0x8e9dbe] },
+  { name: 'Glowcrystal', solid: true, breakable: true, colors: [0xe0b6ff, 0xb07cf0, 0x8454c4], glow: true },
+  { name: 'Deadwood', solid: true, breakable: true, colors: [0x5d4232, 0x3f2d22, 0x2a1d16] },
 ];
 
 /** The five blocks that go back into the world, in hotbar order (keys 1 to 5). */
@@ -58,6 +62,9 @@ export const WORLD = { width: 64, height: 64, depth: 64, chunk: 16 };
 
 /** Blocks the miner's aim ray reaches, from the eye outward. */
 export const REACH = 6;
+
+/** One mined block takes this long to crack apart, in four visible crack stages. */
+export const MINING = { seconds: 0.34, stages: 4 };
 
 /** Sunshards hidden in a fresh quarry: three below, four on the Hollow Sky. */
 export const SHARDS = 7;

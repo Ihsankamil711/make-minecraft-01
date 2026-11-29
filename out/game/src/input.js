@@ -1,7 +1,8 @@
 // Keyboard, mouse and pointer lock, gathered into one small adapter the frame loop polls. Held keys
 // feed movement; pointer motion feeds the look only while the canvas holds the lock; clicks mine and
 // build; digits 1 to 5 choose a hotbar slot. One-shot presses become bit flags, so a key pressed
-// between two frames is always seen exactly once.
+// between two frames is always seen exactly once. Mouse buttons also report whether they are still
+// held, which only squeezes the crosshair, so a released button can never stick a control on.
 import { LOOK_SENSITIVITY } from './config.js';
 
 export const ACTION_CONFIRM = 1;
@@ -28,6 +29,8 @@ export function createInput(canvas) {
   let mouseY = 0;
   let mine = false;
   let build = false;
+  let leftDown = false;
+  let rightDown = false;
 
   const isDown = (codes) => codes.some((code) => held.has(code));
 
@@ -44,12 +47,30 @@ export function createInput(canvas) {
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', (event) => held.delete(event.code));
-  window.addEventListener('blur', () => held.clear());
+  window.addEventListener('blur', () => {
+    held.clear();
+    leftDown = false;
+    rightDown = false;
+  });
+  window.addEventListener('pointerup', (event) => {
+    if (event.button === 0) leftDown = false;
+    if (event.button === 2) rightDown = false;
+  });
+  window.addEventListener('pointercancel', () => {
+    leftDown = false;
+    rightDown = false;
+  });
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button === 0) mine = true;
-    if (event.button === 2) build = true;
+    if (event.button === 0) {
+      mine = true;
+      leftDown = true;
+    }
+    if (event.button === 2) {
+      build = true;
+      rightDown = true;
+    }
   });
 
   document.addEventListener('mousemove', (event) => {
@@ -90,8 +111,14 @@ export function createInput(canvas) {
       chosenSlot = -1;
       return slot;
     },
+    /** Whether a mouse button is still down, for the crosshair's squeeze; never a game input. */
+    isDigging() {
+      return leftDown || rightDown;
+    },
     clearHeld() {
       held.clear();
+      leftDown = false;
+      rightDown = false;
     },
   };
 }

@@ -3,8 +3,8 @@
 // over, which sends the miner upward to the Hollow Sky; mining one up there turns it back down.
 // Rules only record events — sound and screen flashes are the caller's business.
 import {
-  AIR, BEST_KEY, BLOCKS, CLOUDSTONE, HOTBAR, LOAM, MIRROR, PEAT, REACH, SHARDS, START_CARRIED,
-  SUNSHARD, WORLD,
+  AIR, BEST_KEY, BLOCKS, CLOUDSTONE, CRYSTAL, DEADWOOD, HOTBAR, LOAM, MINING, MIRROR, PEAT, REACH,
+  SHARDS, START_CARRIED, SUNSHARD, WORLD,
 } from './config.js';
 import { createPlayer } from './player.js';
 import { createWorld } from './world.js';
@@ -49,6 +49,7 @@ export function createGame(seed) {
     messageTimer: 0,
     best: readBest(),
     aim: null,
+    mining: null,
     flash: { color: '', value: 0 },
   };
 
@@ -79,6 +80,7 @@ export function createGame(seed) {
     run.message = '';
     run.messageTimer = 0;
     run.aim = null;
+    run.mining = null;
     run.best = readBest();
     look.yaw = player.body.yaw;
     look.pitch = player.body.pitch;
@@ -139,8 +141,9 @@ export function createGame(seed) {
   }
 
   /** Mine whatever the aim ray found: shards score, mirrors flip gravity, the rest go in the bag. */
-  function mine() {
-    const aim = run.aim;
+  function mine(target = run.aim) {
+    const aim = target;
+    run.mining = null;
     if (!aim) return;
     const block = BLOCKS[aim.block];
     if (!block.breakable) {
@@ -149,12 +152,14 @@ export function createGame(seed) {
       return;
     }
 
+    // The burst keeps the block's own colour, so a stone hit and a gold hit read differently.
+    const tint = block.colors[1];
     world.set(aim.x, aim.y, aim.z, AIR);
     run.dug += 1;
 
     if (aim.block === SUNSHARD) {
       run.shards += 1;
-      emit('shard');
+      emit('shard', { x: aim.x, y: aim.y, z: aim.z });
       if (run.shards >= run.total) {
         say('The last Sunshard answers.');
         win();
@@ -168,7 +173,7 @@ export function createGame(seed) {
       player.flip();
       run.gravity = player.body.gravity;
       run.flips += 1;
-      emit('flip', { gravity: run.gravity });
+      emit('flip', { gravity: run.gravity, x: player.body.x, y: player.body.y, z: player.body.z });
       say(run.gravity === 1
         ? 'Mirrorstrata breaks. Gravity turns over: down is behind you now.'
         : 'The mirror answers. Gravity pulls down again, toward the quarry.');
@@ -179,7 +184,41 @@ export function createGame(seed) {
       run.carried[block.yield] = (run.carried[block.yield] ?? 0) + 1;
     }
     const soft = aim.block === CLOUDSTONE || aim.block === LOAM || aim.block === PEAT;
-    emit('dig', { kind: soft ? 'loam' : 'stone' });
+    const kind = aim.block === DEADWOOD ? 'wood' : aim.block === CRYSTAL ? 'crystal'
+      : soft ? 'loam' : 'stone';
+    emit('dig', { kind, x: aim.x, y: aim.y, z: aim.z, color: tint });
+  }
+
+  /** A click starts a short crack animation on the aimed block; the break happens when it completes. */
+  function beginMining() {
+    const aim = run.aim;
+    if (!aim) return;
+    if (!BLOCKS[aim.block].breakable) {
+      mine(aim);
+      return;
+    }
+    const key = `${aim.x},${aim.y},${aim.z}`;
+    if (run.mining && run.mining.key === key) return;
+    run.mining = { key, x: aim.x, y: aim.y, z: aim.z, progress: 0, stage: 0 };
+    emit('chip', { stage: 0 });
+  }
+
+  /** Advance the crack animation one fixed step, and break the block when it is through. */
+  function advanceMining(dt) {
+    const mining = run.mining;
+    if (!mining) return;
+    const aim = run.aim;
+    if (!aim || aim.x !== mining.x || aim.y !== mining.y || aim.z !== mining.z) {
+      run.mining = null;
+      return;
+    }
+    mining.progress += dt / MINING.seconds;
+    const stage = Math.min(MINING.stages - 1, Math.floor(mining.progress * MINING.stages));
+    if (stage !== mining.stage) {
+      mining.stage = stage;
+      emit('chip', { stage });
+    }
+    if (mining.progress >= 1) mine(aim);
   }
 
   /** Would a block at this cell be inside the miner's own box? */
@@ -250,7 +289,8 @@ export function createGame(seed) {
     player.step(dt, { forward: axes.forward, strafe: axes.strafe, jump: controls.jump === true });
     updateAim();
 
-    if (controls.clicks && controls.clicks.dig) mine();
+    if (controls.clicks && controls.clicks.dig) beginMining();
+    advanceMining(dt);
     if (controls.clicks && controls.clicks.place) build();
 
     if (checkFatal()) return;

@@ -347,6 +347,17 @@
     width: 18px;
     height: 18px;
     transform: translate(-50%, -50%);
+    transition: transform 90ms ease;
+  }
+
+  /* A held mouse button squeezes the crosshair; it is feedback only, never an input rule. */
+  body.digging #crosshair {
+    transform: translate(-50%, -50%) scale(0.74) rotate(45deg);
+  }
+
+  body.digging #crosshair::before,
+  body.digging #crosshair::after {
+    background: var(--gold);
   }
 
   #crosshair::before,
@@ -405,6 +416,9 @@
     height: 28px;
     border-radius: 6px;
     border: 1px solid rgba(255, 255, 255, 0.22);
+    background-size: cover;
+    background-position: center;
+    image-rendering: pixelated;
   }
 
   .slot .count {
